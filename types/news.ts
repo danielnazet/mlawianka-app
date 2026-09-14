@@ -12,12 +12,14 @@ export interface NewsItem {
 
 export interface AnnouncementItem {
 	id: number;
+	sender_id?: string | null;
 	title: string;
 	content: string;
 	created_at: string;
 	sender: {
 		first_name: string;
 		last_name: string;
+		role?: string | null;
 	} | null;
 	team_id: number | null;
 	target_team_ids?: number[] | null;

@@ -255,15 +255,17 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 			{ event: "INSERT", schema: "public", table: "news" },
 			(payload) => {
 				const newPost = payload.new as any;
-				if (newPost.is_important || newPost.is_first_team) {
-					const title = newPost.is_important ? "Ważna Wiadomość!" : "GKS Strzegowo - Aktualności";
-					showLocalToast(
-						title,
-						newPost.title,
-						"newspaper",
-						"/news"
-					);
-				}
+				const title = newPost.is_important
+					? "🔥 Ważna Wiadomość!"
+					: newPost.is_first_team
+					? "⚽ I Zespół Seniorów"
+					: "📢 GKS Strzegowo - Aktualności";
+				showLocalToast(
+					title,
+					newPost.title,
+					"newspaper",
+					"/news"
+				);
 			}
 		);
 
@@ -274,12 +276,20 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 			(payload) => {
 				const newAnn = payload.new as any;
 				const userTeamId = profile?.team_id;
+				const isStaff = profile?.role === "admin" || profile?.role === "coach";
 
-				// Wyświetl tylko jeśli ogłoszenie jest dla wszystkich (team_id is null)
-				// LUB dotyczy grupy zalogowanego użytkownika (zawodnika/rodzica)
-				if (newAnn.team_id === null || (userTeamId && newAnn.team_id === userTeamId)) {
+				const targetIds: number[] = Array.isArray(newAnn.target_team_ids)
+					? newAnn.target_team_ids
+					: newAnn.team_id
+					? [newAnn.team_id]
+					: [];
+				const isGlobal = !newAnn.team_id && targetIds.length === 0;
+				const isTarget = userTeamId ? targetIds.includes(userTeamId) : false;
+
+				// Wyświetl jeśli ogłoszenie jest dla wszystkich, dla sztabu LUB dla grupy użytkownika
+				if (isGlobal || isStaff || isTarget) {
 					showLocalToast(
-						"Nowy komunikat klubowy!",
+						"📢 Nowy komunikat klubowy!",
 						newAnn.title,
 						"bullhorn-variant-outline",
 						"/news"

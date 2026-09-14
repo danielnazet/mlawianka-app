@@ -25,6 +25,7 @@ import SponsorsSection, {
 	PartnersFlashscoreBanner,
 	SponsorsFullModal,
 } from "../../components/SponsorsSection";
+import { sendExpoPushNotification } from "../../lib/notifications";
 
 const extractFirstImageUrl = (item: NewsItem): string | null => {
 	if (!item) return null;
@@ -443,6 +444,14 @@ export default function NewsScreen() {
 				]);
 
 				if (error) throw error;
+
+				// Wysyłamy powiadomienie Push do urządzeń użytkowników
+				void sendExpoPushNotification({
+					title: newsIsImportant ? `🔥 ${newsTitle.trim()}` : `⚽ ${newsTitle.trim()}`,
+					body: newsContent.trim().slice(0, 140) + (newsContent.length > 140 ? "..." : ""),
+					data: { screen: "/news", tab: "news" },
+					isImportant: newsIsImportant,
+				});
 			}
 
 			handleCancelNewsForm();
@@ -477,6 +486,15 @@ export default function NewsScreen() {
 
 			if (error) throw error;
 
+			// Wysyłamy powiadomienie Push do członków grupy / sztabu
+			void sendExpoPushNotification({
+				title: `📢 ${announcementTitle.trim()}`,
+				body: announcementContent.trim().slice(0, 140) + (announcementContent.length > 140 ? "..." : ""),
+				data: { screen: "/news", tab: "announcements" },
+				targetTeamIds: targetIds.length > 0 ? targetIds : null,
+				isImportant: true,
+			});
+
 			setAnnouncementTitle("");
 			setAnnouncementContent("");
 			setSelectedTeamIds([]);
@@ -487,6 +505,29 @@ export default function NewsScreen() {
 			console.error("Error adding announcement:", err);
 			alert("Błąd podczas dodawania ogłoszenia: " + err.message);
 		}
+	};
+
+	const confirmDeleteAnnouncement = (id: number) => {
+		Alert.alert(
+			"Usuń komunikat",
+			"Czy na pewno chcesz usunąć ten komunikat?",
+			[
+				{ text: "Anuluj", style: "cancel" },
+				{
+					text: "Usuń",
+					style: "destructive",
+					onPress: async () => {
+						try {
+							const { error } = await supabase.from("announcements").delete().eq("id", id);
+							if (error) throw error;
+							fetchData();
+						} catch (err: any) {
+							Alert.alert("Błąd", "Nie udało się usunąć komunikatu: " + err.message);
+						}
+					},
+				},
+			]
+		);
 	};
 
 	const fetchData = async () => {
@@ -516,7 +557,7 @@ export default function NewsScreen() {
 			if (user) {
 				let query = supabase
 					.from("announcements")
-					.select("*, sender:profiles!announcements_sender_id_fkey(first_name, last_name)");
+					.select("*, sender:profiles!announcements_sender_id_fkey(first_name, last_name, role)");
 
 				if (profile && profile.role !== "admin" && profile.role !== "coach") {
 					const userTeamId = profile.team_id;
@@ -833,22 +874,133 @@ export default function NewsScreen() {
 		return cardElement;
 	};
 
-	const renderAnnouncementItem = ({ item }: { item: AnnouncementItem }) => (
-		<Card style={[styles.card, styles.announcementCard]}>
-			<Card.Content>
-				<View style={styles.badgeRow}>
-					<Text style={styles.announcementBadge}>
-						{item.team_id ? "Dla Twojej drużyny" : "Ogólne"}
-					</Text>
+	const handleShareAnnouncement = async (item: AnnouncementItem) => {
+		try {
+			await Share.share({
+				title: item.title,
+				message: `📢 ${item.title}\n\n${item.content}\n\n— GKS Strzegowo (Oficjalny komunikat)`,
+			});
+		} catch (e) {
+			console.warn("Share error:", e);
+		}
+	};
+
+	const renderAnnouncementItem = ({ item }: { item: AnnouncementItem }) => {
+		const isUrgent =
+			item.title.toUpperCase().includes("PILNE") ||
+			item.title.toUpperCase().includes("WAŻNE") ||
+			item.content.toUpperCase().includes("PILNE") ||
+			item.content.toUpperCase().includes("WAŻNE");
+
+		const senderName = item.sender
+			? `${item.sender.first_name} ${item.sender.last_name}`
+			: "Sztab Szkoleniowy GKS";
+
+		// Ustalenie drużyn docelowych
+		const targetNames: string[] = [];
+		if (item.target_team_ids && item.target_team_ids.length > 0) {
+			item.target_team_ids.forEach((tId) => {
+				const teamMatch = teams.find((t) => t.id === tId);
+				if (teamMatch) targetNames.push(teamMatch.name);
+			});
+		} else if (item.team_id) {
+			const teamMatch = teams.find((t) => t.id === item.team_id);
+			if (teamMatch) targetNames.push(teamMatch.name);
+		}
+
+		const canDelete =
+			user &&
+			(profile?.role === "admin" ||
+				(profile?.role === "coach" && item.sender_id === user.id));
+
+		return (
+			<View style={styles.announcementItemCard}>
+				{/* Górny pasek: Autor, Rola i Data */}
+				<View style={styles.announcementCardHeader}>
+					<View style={styles.announcementAuthorRow}>
+						<View style={styles.announcementAvatar}>
+							<MaterialCommunityIcons
+								name={item.sender?.role === "coach" ? "whistle" : "shield-account"}
+								size={19}
+								color={COLORS.primary}
+							/>
+						</View>
+						<View style={styles.announcementAuthorInfo}>
+							<Text style={styles.announcementAuthorName}>{senderName}</Text>
+							<Text style={styles.announcementAuthorRole}>
+								{item.sender?.role === "coach" ? "Trener" : "Zarząd Klubu"} • {formatDate(item.created_at)}
+							</Text>
+						</View>
+					</View>
+
+					{isUrgent ? (
+						<View style={styles.announcementUrgentBadge}>
+							<MaterialCommunityIcons name="alert-decagram" size={12} color="#DC2626" />
+							<Text style={styles.announcementUrgentBadgeText}>PILNE</Text>
+						</View>
+					) : (
+						<View style={styles.announcementNormalBadge}>
+							<Text style={styles.announcementNormalBadgeText}>KOMUNIKAT</Text>
+						</View>
+					)}
 				</View>
-				<Title style={styles.cardTitle}>{item.title}</Title>
-				<Text style={styles.sender}>
-					Dodał: {item.sender ? `${item.sender.first_name} ${item.sender.last_name}` : "Trener"} • {formatDate(item.created_at)}
-				</Text>
-				<Paragraph style={styles.content}>{item.content}</Paragraph>
-			</Card.Content>
-		</Card>
-	);
+
+				{/* Wiersz adresatów / drużyn docelowych */}
+				<View style={styles.announcementTargetRow}>
+					{targetNames.length > 0 ? (
+						targetNames.map((tName, idx) => (
+							<View key={idx} style={styles.announcementTeamChip}>
+								<MaterialCommunityIcons name="soccer" size={12} color={COLORS.primary} />
+								<Text style={styles.announcementTeamChipText}>{tName}</Text>
+							</View>
+						))
+					) : (
+						<View style={styles.announcementGlobalChip}>
+							<MaterialCommunityIcons name="earth" size={12} color="#166534" />
+							<Text style={styles.announcementGlobalChipText}>Wszyscy Członkowie Klubu</Text>
+						</View>
+					)}
+				</View>
+
+				{/* Tytuł ogłoszenia */}
+				<Text style={styles.announcementTitle}>{item.title}</Text>
+
+				{/* Treść */}
+				<Text style={styles.announcementContentText}>{item.content}</Text>
+
+				<View style={styles.announcementDivider} />
+
+				{/* Stopka: weryfikacja i akcje */}
+				<View style={styles.announcementFooterRow}>
+					<View style={styles.announcementFooterLeft}>
+						<MaterialCommunityIcons name="check-decagram" size={14} color={COLORS.primary} />
+						<Text style={styles.announcementFooterNotice}>Oficjalny komunikat GKS</Text>
+					</View>
+
+					<View style={styles.announcementFooterActions}>
+						<TouchableOpacity
+							activeOpacity={0.7}
+							onPress={() => handleShareAnnouncement(item)}
+							style={styles.announcementShareBtn}
+						>
+							<MaterialIcons name="share" size={14} color={COLORS.primary} />
+							<Text style={styles.announcementShareBtnText}>Udostępnij</Text>
+						</TouchableOpacity>
+
+						{canDelete && (
+							<TouchableOpacity
+								activeOpacity={0.7}
+								onPress={() => confirmDeleteAnnouncement(item.id)}
+								style={styles.announcementDeleteBtn}
+							>
+								<MaterialCommunityIcons name="trash-can-outline" size={18} color="#EF4444" />
+							</TouchableOpacity>
+						)}
+					</View>
+				</View>
+			</View>
+		);
+	};
 
 	const renderLeagueTable = () => {
 		const standings = [
@@ -1073,24 +1225,79 @@ export default function NewsScreen() {
 						}
 					/>
 				) : activeTab === "announcements" ? (
-					<FlatList
-						data={announcements}
-						renderItem={renderAnnouncementItem}
-						keyExtractor={(item) => item.id.toString()}
-						contentContainerStyle={styles.list}
-						refreshControl={
-							<RefreshControl
-								refreshing={refreshing}
-								onRefresh={onRefresh}
-								colors={[COLORS.primary]}
-							/>
-						}
-						ListEmptyComponent={
-							<View style={styles.emptyContainer}>
-								<Text style={styles.emptyText}>Brak nowych ogłoszeń dla Twojej grupy.</Text>
+					!user ? (
+						<View style={styles.guestContainer}>
+							<View style={styles.announcementsEmptyCard}>
+								<View style={[styles.announcementsEmptyIconCircle, { backgroundColor: "#EFF6FF", borderColor: "#DBEAFE" }]}>
+									<MaterialCommunityIcons name="shield-lock-outline" size={32} color={COLORS.primary} />
+								</View>
+								<Text style={styles.announcementsEmptyTitle}>Wewnętrzne Komunikaty Klubu</Text>
+								<Text style={styles.announcementsEmptySubtitle}>
+									Oficjalne ogłoszenia, wytyczne zbiórek i komunikaty sztabu trenerskiego są dostępne dla zarejestrowanych członków klubu i rodziców.
+								</Text>
+								<TouchableOpacity
+									style={[styles.announcementsHeaderAddBtn, { marginTop: 18, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12 }]}
+									activeOpacity={0.8}
+									onPress={() => router.push("/auth/login")}
+								>
+									<MaterialCommunityIcons name="login" size={16} color={COLORS.white} />
+									<Text style={[styles.announcementsHeaderAddBtnText, { fontSize: 13.5 }]}>
+										Zaloguj się do klubu
+									</Text>
+								</TouchableOpacity>
 							</View>
-						}
-					/>
+						</View>
+					) : (
+						<FlatList
+							data={announcements}
+							renderItem={renderAnnouncementItem}
+							keyExtractor={(item) => item.id.toString()}
+							contentContainerStyle={styles.list}
+							refreshControl={
+								<RefreshControl
+									refreshing={refreshing}
+									onRefresh={onRefresh}
+									colors={[COLORS.primary]}
+								/>
+							}
+							ListHeaderComponent={
+								<View style={styles.announcementsHeaderBanner}>
+									<View style={styles.announcementsHeaderLeft}>
+										<View style={styles.announcementsHeaderIconCircle}>
+											<MaterialCommunityIcons name="bullhorn-outline" size={20} color={COLORS.primary} />
+										</View>
+										<View style={{ flex: 1 }}>
+											<Text style={styles.announcementsHeaderTitle}>Tablica Komunikatów</Text>
+											<Text style={styles.announcementsHeaderSubtitle}>
+												Oficjalne wytyczne sztabu dla Twojej grupy
+											</Text>
+										</View>
+									</View>
+									{!!(user && (profile?.role === "admin" || profile?.role === "coach")) && (
+										<TouchableOpacity
+											activeOpacity={0.8}
+											onPress={() => setIsAddAnnouncementVisible(true)}
+											style={styles.announcementsHeaderAddBtn}
+										>
+											<MaterialIcons name="add" size={16} color={COLORS.white} />
+											<Text style={styles.announcementsHeaderAddBtnText}>Dodaj</Text>
+										</TouchableOpacity>
+									)}
+								</View>
+							}
+							ListEmptyComponent={
+								<View style={styles.announcementsEmptyCard}>
+									<View style={styles.announcementsEmptyIconCircle}>
+										<MaterialCommunityIcons name="clipboard-check-outline" size={32} color="#94A3B8" />
+									</View>
+									<Text style={styles.announcementsEmptyTitle}>Wszystko na bieżąco!</Text>
+									<Text style={styles.announcementsEmptySubtitle}>
+										Brak nowych komunikatów dla Twojej grupy. Gdy trener wyznaczy zbiórkę lub opublikuje wytyczne, pojawią się w tym miejscu.
+									</Text>
+								</View>
+							}
+						/>
+					)
 				) : (
 					renderLeagueTable()
 				)}
