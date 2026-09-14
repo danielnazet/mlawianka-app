@@ -199,8 +199,19 @@ export default function NewsScreen() {
 	const navigation = useNavigation();
 
 	useEffect(() => {
+		if (!user) {
+			setActiveTab("news");
+			tabIndicatorX.setValue(0);
+		}
+	}, [user]);
+
+	useEffect(() => {
 		// Animacja za każdym razem gdy ekran zyskuje focus (np. zmiana dolnej zakładki)
 		const unsubscribe = navigation.addListener("focus", () => {
+			if (!user) {
+				setActiveTab("news");
+				tabIndicatorX.setValue(0);
+			}
 			fadeAnim.setValue(0);
 			slideAnim.setValue(12);
 			Animated.parallel([

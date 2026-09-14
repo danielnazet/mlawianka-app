@@ -26,7 +26,7 @@ import {
 } from "react-native-paper";
 
 
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 import Swipeable from "react-native-gesture-handler/Swipeable";
@@ -79,6 +79,7 @@ type UnifiedOrlikSlot = {
 };
 
 export default function BookingScreen() {
+	const navigation = useNavigation();
 	const { user, profile } = useAuth();
 	const [orlikBookings, setOrlikBookings] = useState<OrlikBooking[]>([]);
 	const [trainings, setTrainings] = useState<Training[]>([]);
@@ -192,7 +193,11 @@ export default function BookingScreen() {
 
 	useEffect(() => {
 		fetchData();
-	}, [user, profile]);
+		const unsub = navigation.addListener("focus", () => {
+			fetchData();
+		});
+		return unsub;
+	}, [navigation, user, profile]);
 
 	useEffect(() => {
 		if (!loading && calendarListRef.current) {
@@ -284,11 +289,15 @@ export default function BookingScreen() {
 		});
 
 		trainings.forEach((t) => {
-			const loc = t.location || "";
+			const loc = (t.location || "").toLowerCase();
 			const isOrlikTraining =
-				loc.toLowerCase().includes("orlik") ||
-				loc.toLowerCase().includes("wojska polskiego") ||
-				loc.toLowerCase().includes("parkowa");
+				!t.location ||
+				loc.includes("orlik") ||
+				loc.includes("wojska polskiego") ||
+				loc.includes("parkowa") ||
+				loc.includes("strzegowo") ||
+				loc.includes("boisko") ||
+				loc.includes("sp");
 
 			if (isOrlikTraining) {
 				const dateKey = parseTrainingDateKey(t.time);
@@ -304,7 +313,7 @@ export default function BookingScreen() {
 						title: t.title || "Trening drużyny",
 						bookerName: t.coach || "Trener GKS",
 						description: t.description,
-						pitchLocation: loc,
+						pitchLocation: t.location || "Orlik Gminny",
 						canManage:
 							profile?.role === "admin" ||
 							(profile?.role === "coach" &&
@@ -325,17 +334,21 @@ export default function BookingScreen() {
 			const matchesDate = slot.bookingDate === selectedDateKey;
 			if (!matchesDate) return false;
 
+			const pitchLoc = slot.pitchLocation.toLowerCase();
+
 			if (selectedPitchId === "orlik_1") {
 				return (
-					slot.pitchLocation.toLowerCase().includes("nr 1") ||
-					slot.pitchLocation.toLowerCase().includes("wojska polskiego") ||
-					!slot.pitchLocation.toLowerCase().includes("parkowa")
+					pitchLoc.includes("nr 1") ||
+					pitchLoc.includes("wojska polskiego") ||
+					(pitchLoc.includes("sp") && !pitchLoc.includes("parkowa")) ||
+					(!pitchLoc.includes("parkowa") && !pitchLoc.includes("gminny"))
 				);
 			}
 			if (selectedPitchId === "orlik_2") {
 				return (
-					slot.pitchLocation.toLowerCase().includes("parkowa") ||
-					slot.pitchLocation.toLowerCase().includes("gminny")
+					pitchLoc.includes("parkowa") ||
+					pitchLoc.includes("gminny") ||
+					pitchLoc.includes("nr 2")
 				);
 			}
 			return true;
