@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { View, FlatList, ActivityIndicator, RefreshControl, Dimensions, ImageBackground, ScrollView, TouchableOpacity, Image, Alert, Animated, Platform, Linking, KeyboardAvoidingView } from "react-native";
+import React, { useState, useEffect, useRef } from "react";
+import { View, FlatList, ActivityIndicator, RefreshControl, Dimensions, ImageBackground, ScrollView, TouchableOpacity, Image, Alert, Animated, Platform, Linking, KeyboardAvoidingView, Modal, Share } from "react-native";
+import * as Haptics from "expo-haptics";
 import { styles } from "../../css/news";
 import { Card, Title, Paragraph, Text, Button, Portal, Dialog, FAB, TextInput, Switch } from "react-native-paper";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -17,7 +18,13 @@ import * as FileSystem from "expo-file-system/legacy";
 import { decode } from "base64-arraybuffer";
 import Swipeable from "react-native-gesture-handler/Swipeable";
 import { LinearGradient } from "expo-linear-gradient";
-import SponsorsSection from "../../components/SponsorsSection";
+import SponsorsSection, {
+	useSponsors,
+	MainSponsorTopBar,
+	InFeedSponsorCard,
+	PartnersFlashscoreBanner,
+	SponsorsFullModal,
+} from "../../components/SponsorsSection";
 
 const extractFirstImageUrl = (item: NewsItem): string | null => {
 	if (!item) return null;
@@ -94,6 +101,10 @@ export default function NewsScreen() {
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
+	const { sponsors } = useSponsors();
+	const [sponsorsModalVisible, setSponsorsModalVisible] = useState(false);
+	const [showAllNews, setShowAllNews] = useState(false);
+	const INITIAL_NEWS_LIMIT = 4;
 
 	// Stan dla formularzy dodawania postów
 	const [isAddNewsVisible, setIsAddNewsVisible] = useState(false);
@@ -117,19 +128,48 @@ export default function NewsScreen() {
 	const fadeAnim = useState(new Animated.Value(1))[0];
 	const slideAnim = useState(new Animated.Value(0))[0];
 
+	// Animowany suwak górnych zakładek (na wzór ClubTabBar)
+	const [tabBarWidth, setTabBarWidth] = useState(0);
+	const tabIndicatorX = useRef(new Animated.Value(0)).current;
+
+	const tabs = [
+		{ id: "news", label: "News", icon: "newspaper-variant-outline", activeIcon: "newspaper-variant" },
+		...(user ? [{ id: "announcements", label: "Ogłoszenia", icon: "bullhorn-outline", activeIcon: "bullhorn" }] : []),
+		{ id: "table", label: "Tabela", icon: "trophy-outline", activeIcon: "trophy" },
+	];
+
+	const activeTabIndex = Math.max(
+		0,
+		tabs.findIndex((t) => t.id === activeTab)
+	);
+
+	const tabItemWidth = tabs.length > 0 && tabBarWidth > 0 ? tabBarWidth / tabs.length : 0;
+
+	useEffect(() => {
+		if (tabItemWidth === 0) return;
+		Animated.spring(tabIndicatorX, {
+			toValue: activeTabIndex * tabItemWidth,
+			useNativeDriver: true,
+			friction: 8,
+			tension: 100,
+		}).start();
+	}, [activeTabIndex, tabItemWidth]);
+
 	const handleTabChange = (newTab: string) => {
 		if (newTab === activeTab) return;
+
+		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
 		// 1. Animacja zanikania dotychczasowej zakładki (Fade-out)
 		Animated.parallel([
 			Animated.timing(fadeAnim, {
 				toValue: 0,
-				duration: 120,
+				duration: 110,
 				useNativeDriver: true,
 			}),
 			Animated.timing(slideAnim, {
-				toValue: -8, // lekki ruch w górę
-				duration: 120,
+				toValue: -6,
+				duration: 110,
 				useNativeDriver: true,
 			})
 		]).start(() => {
@@ -137,18 +177,18 @@ export default function NewsScreen() {
 			setActiveTab(newTab);
 
 			// Pozycja startowa pojawiania się (wsuwanie z dołu)
-			slideAnim.setValue(12);
+			slideAnim.setValue(8);
 
 			// 3. Animacja pojawiania się nowej zakładki (Fade-in)
 			Animated.parallel([
 				Animated.timing(fadeAnim, {
 					toValue: 1,
-					duration: 180,
+					duration: 160,
 					useNativeDriver: true,
 				}),
 				Animated.timing(slideAnim, {
 					toValue: 0,
-					duration: 180,
+					duration: 160,
 					useNativeDriver: true,
 				})
 			]).start();
@@ -581,9 +621,31 @@ export default function NewsScreen() {
 		});
 	};
 
+	const getReadTime = (content?: string) => {
+		if (!content) return "1 min";
+		const words = content.trim().split(/\s+/).length;
+		const mins = Math.max(1, Math.ceil(words / 180));
+		return `${mins} min`;
+	};
+
+	const handleShareNews = async (item: NewsItem | null) => {
+		if (!item) return;
+		try {
+			await Share.share({
+				title: item.title,
+				message: `${item.title}\n\nCzytaj więcej w aplikacji GKS Strzegowo!${item.youtube_url ? `\nTransmisja: ${item.youtube_url}` : ""}`,
+			});
+		} catch (e) {
+			console.warn("Share error:", e);
+		}
+	};
+
 	const renderNewsItem = ({ item, index }: { item: NewsItem; index: number }) => {
 		const imageUrl = getNewsImage(item, index);
 		let swipeableRef: Swipeable | null = null;
+		const itemReactions = reactions[item.id] || {};
+		const totalReactions = Object.values(itemReactions).reduce((sum, val) => sum + val, 0);
+		const readTime = getReadTime(item.content);
 
 		const renderRightActions = (isFeatured: boolean) => (progress: any, dragX: any) => {
 			return (
@@ -613,9 +675,9 @@ export default function NewsScreen() {
 		};
 
 		if (index === 0) {
-			// Główny (pierwszy) news – duża karta wyróżniona
+			// Główny (pierwszy) news – duża karta wyróżniona (16:9 z płynnym gradientem i badge'ami)
 			const content = (
-				<TouchableOpacity activeOpacity={0.9} onPress={() => setSelectedNews(item)}>
+				<TouchableOpacity activeOpacity={0.93} onPress={() => setSelectedNews(item)}>
 					<Card style={styles.featuredCard}>
 						<View style={styles.featuredImageContainer}>
 							<Image
@@ -624,23 +686,37 @@ export default function NewsScreen() {
 								resizeMode="cover"
 							/>
 							<LinearGradient
-								colors={["transparent", "rgba(15, 23, 42, 0.75)"]}
+								colors={["transparent", "rgba(10, 15, 29, 0.4)", "rgba(10, 15, 29, 0.9)"]}
 								style={styles.featuredOverlay}
 							/>
 							<View style={styles.featuredBadgesRow}>
-								<Text style={styles.featuredBadge}>
-									{item.is_important ? "🔥 NAJWAŻNIEJSZE" : "⚽ NAJNOWSZE"}
-								</Text>
-								<Text style={styles.featuredBadgeSecondary}>
-									GKS STRZEGOWO
-								</Text>
+								<View style={styles.featuredBadge}>
+									<Text style={styles.featuredBadgeText}>
+										{item.is_important ? "🔥 NAJWAŻNIEJSZE" : item.is_first_team ? "⚽ I ZESPÓŁ" : "📢 AKTUALNOŚCI"}
+									</Text>
+								</View>
+								{item.youtube_url && (
+									<View style={styles.featuredVideoBadge}>
+										<MaterialCommunityIcons name="play-circle" size={13} color={COLORS.white} />
+										<Text style={styles.featuredVideoBadgeText}>WIDEO</Text>
+									</View>
+								)}
+								{totalReactions > 0 && (
+									<View style={styles.featuredReactionsBadge}>
+										<MaterialCommunityIcons name="heart" size={12} color="#EF4444" />
+										<Text style={styles.featuredReactionsText}>{totalReactions}</Text>
+									</View>
+								)}
 							</View>
 						</View>
 						<Card.Content style={styles.featuredContent}>
 							<Title style={styles.featuredTitle}>{item.title}</Title>
-							<View style={styles.featuredDateRow}>
-								<MaterialCommunityIcons name="clock-outline" size={14} color={COLORS.textLight} />
-								<Text style={styles.featuredDate}>{formatDate(item.created_at)}</Text>
+							<View style={styles.featuredMetaRow}>
+								<View style={styles.featuredDateRow}>
+									<MaterialCommunityIcons name="clock-outline" size={13} color={COLORS.textLight} />
+									<Text style={styles.featuredDate}>{formatDate(item.created_at)}</Text>
+								</View>
+								<Text style={styles.featuredReadTime}>• ⏱️ {readTime}</Text>
 							</View>
 							<Paragraph numberOfLines={3} style={styles.featuredContentText}>
 								{item.content}
@@ -667,26 +743,52 @@ export default function NewsScreen() {
 			return <View style={{ marginBottom: 16 }}>{content}</View>;
 		}
 
-		// Kolejne newsy – mniejsze karty w stylu Flashscore (poziomy układ z obrazkiem)
+		// Kolejne newsy – nowoczesne karty 16:10 Flashscore z tagami, czasem czytania i reakcjami
 		const content = (
 			<TouchableOpacity activeOpacity={0.9} onPress={() => setSelectedNews(item)}>
 				<Card style={styles.smallCard}>
 					<View style={styles.horizontalRow}>
-						<Image
-							source={{ uri: imageUrl }}
-							style={styles.smallCover}
-							resizeMode="cover"
-						/>
+						<View style={styles.smallCoverWrapper}>
+							<Image
+								source={{ uri: imageUrl }}
+								style={styles.smallCover}
+								resizeMode="cover"
+							/>
+							{item.youtube_url && (
+								<View style={styles.smallVideoPlayBadge}>
+									<MaterialCommunityIcons name="play" size={12} color={COLORS.white} />
+								</View>
+							)}
+						</View>
 						<View style={styles.smallCardTextContent}>
 							<View style={styles.smallBadgeRow}>
-								<Text style={styles.smallNewsBadge}>Aktualności Klubowe</Text>
+								<Text
+									style={[
+										styles.smallNewsBadge,
+										item.is_important
+											? styles.badgeImportant
+											: item.is_first_team
+											? styles.badgeSenior
+											: styles.badgeDefault,
+									]}
+								>
+									{item.is_important ? "WAŻNE" : item.is_first_team ? "I ZESPÓŁ" : "KLUB"}
+								</Text>
+								{totalReactions > 0 && (
+									<View style={styles.smallReactionsPill}>
+										<MaterialCommunityIcons name="heart" size={10} color="#EF4444" />
+										<Text style={styles.smallReactionsPillText}>{totalReactions}</Text>
+									</View>
+								)}
 							</View>
 							<Title numberOfLines={2} style={styles.smallCardTitle}>
 								{item.title}
 							</Title>
 							<View style={styles.smallCardDateRow}>
-								<MaterialCommunityIcons name="clock-outline" size={13} color={COLORS.textLight} />
-								<Text style={styles.smallCardDate}>{formatDate(item.created_at)}</Text>
+								<MaterialCommunityIcons name="clock-outline" size={12} color={COLORS.textLight} />
+								<Text style={styles.smallCardDate}>
+									{formatDate(item.created_at)} • ⏱️ {readTime}
+								</Text>
 							</View>
 						</View>
 					</View>
@@ -694,21 +796,41 @@ export default function NewsScreen() {
 			</TouchableOpacity>
 		);
 
-		if (user && profile?.role === "admin") {
+		const isRoleAdmin = !!(user && profile?.role === "admin");
+		const cardElement = isRoleAdmin ? (
+			<View style={{ marginBottom: 10 }}>
+				<Swipeable
+					ref={ref => { swipeableRef = ref; }}
+					renderRightActions={renderRightActions(false)}
+					friction={2}
+					rightThreshold={40}
+				>
+					{content}
+				</Swipeable>
+			</View>
+		) : (
+			<View style={{ marginBottom: 10 }}>{content}</View>
+		);
+
+		// Naturalne wplecenie karty Sponsora Głównego / Strategicznego po 2. newsie
+		if (index === 1) {
+			const featuredSponsor =
+				sponsors.find((s) => s.category === "main") ||
+				sponsors.find((s) => s.category === "strategic") ||
+				(sponsors.length > 0 ? sponsors[0] : undefined);
+
 			return (
-				<View style={{ marginBottom: 10 }}>
-					<Swipeable
-						ref={ref => { swipeableRef = ref; }}
-						renderRightActions={renderRightActions(false)}
-						friction={2}
-						rightThreshold={40}
-					>
-						{content}
-					</Swipeable>
+				<View>
+					{cardElement}
+					<InFeedSponsorCard
+						sponsor={featuredSponsor}
+						onOpenModal={() => setSponsorsModalVisible(true)}
+					/>
 				</View>
 			);
 		}
-		return <View style={{ marginBottom: 10 }}>{content}</View>;
+
+		return cardElement;
 	};
 
 	const renderAnnouncementItem = ({ item }: { item: AnnouncementItem }) => (
@@ -806,44 +928,53 @@ export default function NewsScreen() {
 		);
 	};
 	const renderTabSwitcher = () => {
-		const tabs = [
-			{ id: "news", label: "News", icon: "newspaper-variant-outline" },
-			...(user ? [{ id: "announcements", label: "Ogłoszenia", icon: "bullhorn-outline" }] : []),
-			{ id: "table", label: "Tabela", icon: "trophy-outline" },
-		];
-
 		return (
-			<View style={styles.customTabContainer}>
-				<View style={styles.customTabWrapper}>
-					{tabs.map((tab) => {
-						const isActive = activeTab === tab.id;
-						return (
-							<TouchableOpacity
-								key={tab.id}
-								activeOpacity={0.85}
-								onPress={() => handleTabChange(tab.id as any)}
+			<View style={styles.topTabBarOuter}>
+				<View style={styles.topTabBarContainer}>
+					<View
+						style={styles.topTabBarRow}
+						onLayout={(e) => setTabBarWidth(e.nativeEvent.layout.width)}
+					>
+						{tabItemWidth > 0 && (
+							<Animated.View
+								pointerEvents="none"
 								style={[
-									styles.customTabItem,
-									isActive && styles.customTabItemActive,
+									styles.topTabActiveIndicator,
+									{
+										width: Math.max(tabItemWidth - 4, 0),
+										transform: [{ translateX: tabIndicatorX }],
+									},
 								]}
-							>
-								<MaterialCommunityIcons
-									name={tab.icon as any}
-									size={18}
-									color={isActive ? COLORS.white : COLORS.textLight}
-									style={{ marginRight: 6 }}
-								/>
-								<Text
-									style={[
-										styles.customTabText,
-										isActive ? styles.customTabTextActive : styles.customTabTextInactive,
-									]}
+							/>
+						)}
+
+						{tabs.map((tab) => {
+							const isActive = activeTab === tab.id;
+							return (
+								<TouchableOpacity
+									key={tab.id}
+									activeOpacity={0.7}
+									onPress={() => handleTabChange(tab.id as any)}
+									style={styles.topTabButton}
 								>
-									{tab.label}
-								</Text>
-							</TouchableOpacity>
-						);
-					})}
+									<MaterialCommunityIcons
+										name={(isActive ? tab.activeIcon : tab.icon) as any}
+										size={16}
+										color={isActive ? COLORS.primary : "#64748B"}
+										style={{ marginRight: 5 }}
+									/>
+									<Text
+										style={[
+											styles.topTabLabel,
+											isActive ? styles.topTabLabelActive : styles.topTabLabelInactive,
+										]}
+									>
+										{tab.label}
+									</Text>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
 				</View>
 			</View>
 		);
@@ -889,10 +1020,16 @@ export default function NewsScreen() {
 			{/* Custom Pill Tab Switcher */}
 			{renderTabSwitcher()}
 
+			{/* Prestiżowy, subtelny Top Bar ze Sponsorem Głównym */}
+			<MainSponsorTopBar
+				sponsors={sponsors}
+				onOpenModal={() => setSponsorsModalVisible(true)}
+			/>
+
 			<Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
 				{activeTab === "news" ? (
 					<FlatList
-						data={news}
+						data={showAllNews ? news : news.slice(0, INITIAL_NEWS_LIMIT)}
 						renderItem={({ item, index }) => renderNewsItem({ item, index })}
 						keyExtractor={(item) => item.id.toString()}
 						contentContainerStyle={styles.list}
@@ -903,7 +1040,32 @@ export default function NewsScreen() {
 								colors={[COLORS.primary]}
 							/>
 						}
-						ListFooterComponent={<SponsorsSection />}
+						ListFooterComponent={
+							<View style={{ paddingTop: 4, paddingBottom: 16 }}>
+								{news.length > INITIAL_NEWS_LIMIT && (
+									<TouchableOpacity
+										activeOpacity={0.8}
+										style={styles.showMoreBtn}
+										onPress={() => setShowAllNews(!showAllNews)}
+									>
+										<Text style={styles.showMoreBtnText}>
+											{showAllNews
+												? "Zwiń do najnowszych"
+												: `Czytaj starsze aktualności (+${news.length - INITIAL_NEWS_LIMIT})`}
+										</Text>
+										<MaterialCommunityIcons
+											name={showAllNews ? "chevron-up" : "chevron-down"}
+											size={18}
+											color={COLORS.primary}
+										/>
+									</TouchableOpacity>
+								)}
+								<PartnersFlashscoreBanner
+									sponsors={sponsors}
+									onOpenModal={() => setSponsorsModalVisible(true)}
+								/>
+							</View>
+						}
 						ListEmptyComponent={
 							<View style={styles.emptyContainer}>
 								<Text style={styles.emptyText}>Brak aktualności na ten moment.</Text>
@@ -934,206 +1096,284 @@ export default function NewsScreen() {
 				)}
 			</Animated.View>
 
-			{/* Modal szczegółów aktualności */}
-			<Portal>
-				<Dialog
-					visible={!!selectedNews}
-					onDismiss={() => {
-						setSelectedNews(null);
-						setCarouselIndex(0);
-					}}
-					style={styles.dialogContainer}
-				>
-					{selectedNews && (() => {
-						const detailImages = selectedNews.images && selectedNews.images.length > 0
-							? selectedNews.images
-							: (selectedNews.image_url ? [selectedNews.image_url] : [getNewsImage(selectedNews, news.findIndex(n => n.id === selectedNews.id))]);
+			{/* Nowoczesny czytnik aktualności Slide-Up Sheet */}
+			<Modal
+				visible={!!selectedNews}
+				animationType="slide"
+				transparent={true}
+				statusBarTranslucent={true}
+				onRequestClose={() => {
+					setSelectedNews(null);
+					setCarouselIndex(0);
+				}}
+			>
+				{selectedNews && (() => {
+					const detailImages = selectedNews.images && selectedNews.images.length > 0
+						? selectedNews.images
+						: (selectedNews.image_url ? [selectedNews.image_url] : [getNewsImage(selectedNews, news.findIndex(n => n.id === selectedNews.id))]);
+					const screenWidth = Dimensions.get("window").width;
+					const readTime = getReadTime(selectedNews.content);
 
-						const handleToggleReaction = async (emoji: string) => {
-							if (!user) {
-								Alert.alert("Reakcje kibica", "Zaloguj się, aby oddawać głos i reagować na aktualności!");
-								return;
+					const handleToggleReaction = async (emoji: string) => {
+						if (!user) {
+							Alert.alert("Reakcje kibica", "Zaloguj się, aby oddawać głos i reagować na aktualności!");
+							return;
+						}
+
+						try {
+							Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+						} catch (_) {}
+
+						const userReacted = (myReactions[selectedNews.id] || []).includes(emoji);
+
+						// Aktualizacja optymistyczna w UI
+						setReactions((prev) => {
+							const currentNews = prev[selectedNews.id] || {};
+							const currentCount = currentNews[emoji] || 0;
+							const newCount = userReacted ? Math.max(0, currentCount - 1) : currentCount + 1;
+							return {
+								...prev,
+								[selectedNews.id]: {
+									...currentNews,
+									[emoji]: newCount,
+								},
+							};
+						});
+
+						setMyReactions((prev) => {
+							const currentList = prev[selectedNews.id] || [];
+							const newList = userReacted
+								? currentList.filter((e) => e !== emoji)
+								: [...currentList, emoji];
+							return {
+								...prev,
+								[selectedNews.id]: newList,
+							};
+						});
+
+						try {
+							if (userReacted) {
+								await supabase
+									.from("news_reactions")
+									.delete()
+									.eq("news_id", selectedNews.id)
+									.eq("user_id", user.id)
+									.eq("emoji", emoji);
+							} else {
+								await supabase
+									.from("news_reactions")
+									.insert({
+										news_id: selectedNews.id,
+										user_id: user.id,
+										emoji,
+									});
 							}
+						} catch (err) {
+							console.error("Error toggling reaction:", err);
+						}
+					};
 
-							const userReacted = (myReactions[selectedNews.id] || []).includes(emoji);
+					return (
+						<View style={styles.articleModalOverlay}>
+							<TouchableOpacity
+								style={styles.articleModalBackdrop}
+								activeOpacity={1}
+								onPress={() => {
+									setSelectedNews(null);
+									setCarouselIndex(0);
+								}}
+							/>
+							<View style={styles.articleModalSheet}>
+								{/* Uchwyt do przeciągania */}
+								<View style={styles.articleModalHandleWrap}>
+									<View style={styles.articleModalHandle} />
+								</View>
 
-							// Aktualizacja optymistyczna w UI
-							setReactions((prev) => {
-								const currentNews = prev[selectedNews.id] || {};
-								const currentCount = currentNews[emoji] || 0;
-								const newCount = userReacted ? Math.max(0, currentCount - 1) : currentCount + 1;
-								return {
-									...prev,
-									[selectedNews.id]: {
-										...currentNews,
-										[emoji]: newCount,
-									},
-								};
-							});
+								{/* Top Bar: Zamknij, Tytuł klubowy, Udostępnij */}
+								<View style={styles.articleModalNavBar}>
+									<TouchableOpacity
+										activeOpacity={0.7}
+										onPress={() => {
+											setSelectedNews(null);
+											setCarouselIndex(0);
+										}}
+										style={styles.articleModalNavBtn}
+									>
+										<MaterialIcons name="keyboard-arrow-down" size={26} color={COLORS.textDark} />
+									</TouchableOpacity>
+									<View style={styles.articleModalNavCenter}>
+										<Text style={styles.articleModalNavClubText}>GKS STRZEGOWO</Text>
+									</View>
+									<TouchableOpacity
+										activeOpacity={0.7}
+										onPress={() => handleShareNews(selectedNews)}
+										style={styles.articleModalNavBtn}
+									>
+										<MaterialIcons name="share" size={20} color={COLORS.primary} />
+									</TouchableOpacity>
+								</View>
 
-							setMyReactions((prev) => {
-								const currentList = prev[selectedNews.id] || [];
-								const newList = userReacted
-									? currentList.filter((e) => e !== emoji)
-									: [...currentList, emoji];
-								return {
-									...prev,
-									[selectedNews.id]: newList,
-								};
-							});
-
-							try {
-								if (userReacted) {
-									await supabase
-										.from("news_reactions")
-										.delete()
-										.eq("news_id", selectedNews.id)
-										.eq("user_id", user.id)
-										.eq("emoji", emoji);
-								} else {
-									await supabase
-										.from("news_reactions")
-										.insert({
-											news_id: selectedNews.id,
-											user_id: user.id,
-											emoji,
-										});
-								}
-							} catch (err) {
-								console.error("Error toggling reaction:", err);
-							}
-						};
-
-						return (
-							<View style={{ paddingBottom: 8 }}>
-								<Dialog.Content style={{ paddingTop: 16, paddingHorizontal: 16 }}>
-									<ScrollView style={styles.dialogScroll} showsVerticalScrollIndicator={false}>
-										{/* Karuzela zdjęć z przyciskiem zamykania */}
-										<View style={styles.detailCarouselContainer}>
-											<TouchableOpacity
-												activeOpacity={0.8}
-												onPress={() => {
-													setSelectedNews(null);
-													setCarouselIndex(0);
-												}}
-												style={styles.closeModalBtn}
-											>
-												<MaterialIcons name="close" size={20} color={COLORS.white} />
-											</TouchableOpacity>
-
-											<ScrollView
-												horizontal
-												pagingEnabled
-												showsHorizontalScrollIndicator={false}
-												onScroll={(e) => {
-													const slide = Math.round(e.nativeEvent.contentOffset.x / (Dimensions.get("window").width * 0.92 - 32));
-													setCarouselIndex(slide);
-												}}
-												scrollEventThrottle={16}
-											>
-												{detailImages.map((imgUri, idx) => (
-													<Image
+								{/* Główna treść czytnika */}
+								<ScrollView
+									style={styles.articleModalScrollContent}
+									showsVerticalScrollIndicator={false}
+									contentContainerStyle={{ paddingBottom: 40 }}
+								>
+									{/* Pełnoekranowa karuzela zdjęć */}
+									<View style={styles.articleCarouselContainer}>
+										<ScrollView
+											horizontal
+											pagingEnabled
+											showsHorizontalScrollIndicator={false}
+											onScroll={(e) => {
+												const slide = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+												setCarouselIndex(slide);
+											}}
+											scrollEventThrottle={16}
+										>
+											{detailImages.map((imgUri, idx) => (
+												<Image
+													key={idx}
+													source={{ uri: imgUri }}
+													style={[styles.articleCarouselImage, { width: screenWidth }]}
+													resizeMode="cover"
+												/>
+											))}
+										</ScrollView>
+										{detailImages.length > 1 && (
+											<View style={styles.detailPagination}>
+												{detailImages.map((_, idx) => (
+													<View
 														key={idx}
-														source={{ uri: imgUri }}
-														style={styles.detailCarouselImage}
-														resizeMode="cover"
+														style={[
+															styles.detailPaginationDot,
+															idx === carouselIndex && styles.detailPaginationDotActive,
+														]}
 													/>
 												))}
-											</ScrollView>
-											{detailImages.length > 1 && (
-												<View style={styles.detailPagination}>
-													{detailImages.map((_, idx) => (
-														<View
-															key={idx}
-															style={[
-																styles.detailPaginationDot,
-																idx === carouselIndex && styles.detailPaginationDotActive,
-															]}
-														/>
-													))}
-												</View>
-											)}
+											</View>
+										)}
+									</View>
+
+									{/* Treść artykułu */}
+									<View style={styles.articleContentWrap}>
+										{/* Meta Top: Tag + Czas czytania */}
+										<View style={styles.articleMetaTopRow}>
+											<View style={styles.articleBadge}>
+												<Text style={styles.articleBadgeText}>
+													{selectedNews.is_important ? "🔥 WAŻNE" : selectedNews.is_first_team ? "⚽ I ZESPÓŁ" : "📢 KLUB"}
+												</Text>
+											</View>
+											<Text style={styles.articleReadTimeText}>⏱️ {readTime} czytania</Text>
 										</View>
 
-										{/* Kategoria i Tytuł */}
-										<View style={styles.detailCategoryBadge}>
-											<Text style={styles.detailCategoryBadgeText}>
-												{selectedNews.is_important ? "🔥 NAJWAŻNIEJSZE" : "📢 AKTUALNOŚCI KLUBOWE"}
-											</Text>
-										</View>
+										{/* Tytuł artykułu */}
+										<Text style={styles.articleTitle}>{selectedNews.title}</Text>
 
-										<Text style={styles.detailTitleUnderImage}>{selectedNews.title}</Text>
-
-										{/* Informacja o autorze i dacie */}
-										<View style={styles.detailAuthorRow}>
-											<View style={styles.detailAuthorAvatar}>
+										{/* Wiersz z autorem i datą */}
+										<View style={styles.articleAuthorRow}>
+											<View style={styles.articleAuthorAvatarWrap}>
 												<MaterialCommunityIcons name="shield-account" size={18} color={COLORS.primary} />
 											</View>
 											<View style={{ flex: 1 }}>
-												<Text style={styles.detailAuthorName}>Redakcja GKS Strzegowo</Text>
-												<Text style={styles.detailDateText}>{formatDate(selectedNews.created_at)} • ⏱️ 2 min czytania</Text>
+												<Text style={styles.articleAuthorName}>Redakcja GKS Strzegowo</Text>
+												<Text style={styles.articleDateText}>{formatDate(selectedNews.created_at)}</Text>
 											</View>
 										</View>
 
-										{/* Przycisk oglądania transmisji YouTube (jeśli dostępny) */}
+										{/* Teaser YouTube */}
 										{selectedNews.youtube_url ? (
 											<TouchableOpacity
-												activeOpacity={0.85}
-												style={styles.youtubeWatchBtn}
+												activeOpacity={0.88}
+												style={styles.articleYoutubeBanner}
 												onPress={() => {
 													if (selectedNews.youtube_url) {
 														Linking.openURL(selectedNews.youtube_url);
 													}
 												}}
 											>
-												<MaterialCommunityIcons name="youtube" size={24} color={COLORS.white} />
-												<Text style={styles.youtubeWatchBtnText}>Oglądaj mecz / skrót na YouTube</Text>
+												<View style={styles.articleYoutubeIconCircle}>
+													<MaterialCommunityIcons name="youtube" size={24} color="#FFFFFF" />
+												</View>
+												<View style={{ flex: 1 }}>
+													<Text style={styles.articleYoutubeTitle}>Materiał wideo / Transmisja</Text>
+													<Text style={styles.articleYoutubeSubtitle}>Dotknij, aby obejrzeć w serwisie YouTube</Text>
+												</View>
+												<MaterialIcons name="open-in-new" size={18} color="#94A3B8" />
 											</TouchableOpacity>
 										) : null}
 
 										{/* Treść */}
-										<Paragraph style={styles.dialogText}>{selectedNews.content}</Paragraph>
+										<Text style={styles.articleBodyText}>{selectedNews.content}</Text>
 
-										{/* Szybkie Reakcje Kibiców */}
-										<View style={styles.reactionsBarContainer}>
-											<Text style={styles.reactionsBarLabel}>Reakcje kibiców:</Text>
-											<View style={styles.reactionsRow}>
-												{["👍", "⚽", "🔥", "💪", "❤️"].map((emoji) => {
+										{/* Sekcja Reakcji Kibiców */}
+										<View style={styles.articleReactionsCard}>
+											<View style={{ marginBottom: 12 }}>
+												<Text style={styles.articleReactionsHeader}>Reakcje społeczności</Text>
+												<Text style={styles.articleReactionsSubtitle}>Zostaw reakcję i wesprzyj drużynę!</Text>
+											</View>
+											<View style={styles.articleReactionsRow}>
+												{[
+													{ emoji: "⚽", label: "Gol" },
+													{ emoji: "🔥", label: "Ogień" },
+													{ emoji: "💪", label: "Walka" },
+													{ emoji: "👍", label: "Super" },
+													{ emoji: "❤️", label: "Klub" },
+												].map(({ emoji, label }) => {
 													const count = (reactions[selectedNews.id] && reactions[selectedNews.id][emoji]) || 0;
 													const isMyReaction = (myReactions[selectedNews.id] || []).includes(emoji);
 													return (
 														<TouchableOpacity
 															key={emoji}
-															activeOpacity={0.7}
-															style={[styles.reactionBtn, isMyReaction && styles.reactionBtnActive]}
+															activeOpacity={0.75}
+															style={[
+																styles.articleReactionBtn,
+																isMyReaction && styles.articleReactionBtnActive,
+															]}
 															onPress={() => handleToggleReaction(emoji)}
 														>
-															<Text style={styles.reactionEmoji}>{emoji}</Text>
-															{count > 0 ? <Text style={[styles.reactionCount, isMyReaction && styles.reactionCountActive]}>{count}</Text> : null}
+															<Text style={styles.articleReactionEmoji}>{emoji}</Text>
+															<Text style={[
+																styles.articleReactionLabel,
+																isMyReaction && styles.articleReactionLabelActive,
+															]}>
+																{label}
+															</Text>
+															{count > 0 && (
+																<View style={[
+																	styles.articleReactionCountBadge,
+																	isMyReaction && styles.articleReactionCountBadgeActive,
+																]}>
+																	<Text style={[
+																		styles.articleReactionCountText,
+																		isMyReaction && styles.articleReactionCountTextActive,
+																	]}>
+																		{count}
+																	</Text>
+																</View>
+															)}
 														</TouchableOpacity>
 													);
 												})}
 											</View>
 										</View>
-									</ScrollView>
-								</Dialog.Content>
-								<Dialog.Actions style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-									<Button
-										onPress={() => {
-											setSelectedNews(null);
-											setCarouselIndex(0);
-										}}
-										labelStyle={{ fontFamily: FONTS.bold }}
-										textColor={COLORS.primary}
-									>
-										Zamknij
-									</Button>
-								</Dialog.Actions>
+
+										{/* Przycisk Udostępnij */}
+										<TouchableOpacity
+											activeOpacity={0.85}
+											style={styles.articleShareActionBtn}
+											onPress={() => handleShareNews(selectedNews)}
+										>
+											<MaterialIcons name="share" size={18} color={COLORS.primary} />
+											<Text style={styles.articleShareActionBtnText}>Udostępnij znajomym</Text>
+										</TouchableOpacity>
+									</View>
+								</ScrollView>
 							</View>
-						);
-					})()}
-				</Dialog>
-			</Portal>
+						</View>
+					);
+				})()}
+			</Modal>
 
 			{/* Modal dodawania/edycji aktualności */}
 			<Portal>
@@ -1446,7 +1686,22 @@ export default function NewsScreen() {
 			{user && (profile?.role === "admin" || (profile?.role === "coach" && activeTab === "announcements")) && (
 				<FAB
 					icon="plus"
-					style={[styles.fab, { bottom: 18 }]}
+					style={[
+						styles.fab,
+						{
+							position: "absolute",
+							right: 18,
+							bottom: Math.max(insets.bottom, 16) + 78,
+							backgroundColor: COLORS.primary,
+							borderRadius: 28,
+							elevation: 8,
+							shadowColor: "#000",
+							shadowOffset: { width: 0, height: 4 },
+							shadowOpacity: 0.25,
+							shadowRadius: 8,
+							zIndex: 99,
+						},
+					]}
 					color={COLORS.white}
 					onPress={() => {
 						if (activeTab === "news") {
@@ -1466,6 +1721,13 @@ export default function NewsScreen() {
 					}}
 				/>
 			)}
+
+			{/* Modal pełnej listy sponsorów i partnerów */}
+			<SponsorsFullModal
+				visible={sponsorsModalVisible}
+				onDismiss={() => setSponsorsModalVisible(false)}
+				sponsors={sponsors}
+			/>
 		</ImageBackground>
 	);
 }

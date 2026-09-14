@@ -13,7 +13,7 @@
 3. **Inteligentny Grafik Orlika & Boiska:** Koniec z konfliktami rezerwacji boiska. Trenerzy i zarząd widzą rezerwacje w czasie rzeczywistym, a trener może zablokować boisko pod mecze i treningi.
 4. **Cykliczne Generowanie Treningów:** Trener w 5 sekund generuje pełny harmonogram treningowy na 1, 3 lub 6 miesięcy z wyborem dni tygodnia.
 5. **Koniec z zapominaniem o treningach (Powiadomienia PUSH):** Rodzice i zawodnicy dostają automatyczne powiadomienie na telefon np. 24h i 2h przed zbiórką lub meczem.
-6. **Finansowanie ze Sponsora (Aplikacja za 0 zł):** Aplikacja może kosztować klub **0 zł**, jeśli 1 lokalna firma (sponsor tytularny) zostanie wyeksponowana w aplikacji za 390 zł/mc.
+6. **Ekosystem Sponsoringu (Aplikacja za 0 zł + Czysty Zysk dla Klubu):** Aplikacja posiada wbudowane, gotowe moduły ekspozycji lokalnych firm (pasek Sponsora Głównego z koroną na samej górze, organiczna karta w feedzie po 2. newsie, belka partnerów Flashscore oraz stabilny katalog z filtrami). Klub może zaoferować lokalnym firmom pakiety reklamowe, dzięki czemu aplikacja nie tylko kosztuje klub **0 zł**, ale realnie zasila budżet klubu kwotą 1 000 – 3 000 zł miesięcznie!
 
 ---
 
@@ -21,7 +21,8 @@
 
 ```
 [1. Tryb Gościa / Kibic] ➡️ [2. Logowanie Google + FB + 4 Role] ➡️ [3. Newsy + Auto-Sync FB + YT] 
-➡️ [4. Terminarz + Cykliczne Treningi + PUSH] ➡️ [5. Grafik Orlika / Boiska] ➡️ [6. Czat Klubowy & Sztab] ➡️ [7. Panel Admina]
+➡️ [4. Ekosystem Sponsorów w Apce] ➡️ [5. Terminarz + Cykliczne Treningi + PUSH] 
+➡️ [6. Grafik Orlika / Boiska] ➡️ [7. Czat Klubowy & Sztab] ➡️ [8. Panel Admina & Profile]
 ```
 
 ---
@@ -42,15 +43,28 @@
 
 ### KROK 3: Aktualności, Auto-Sync z Facebookiem & Wideo YouTube
 * **Co pokazać:** 
-  1. Główny wyróżniony news (karta z gradientem) i galerię zdjęć.
+  1. Główny wyróżniony news (karta 16:9 z gradientem) i pełnowymiarowy czytnik Slide-Up Sheet z galerią zdjęć.
   2. Przycisk **„📺 Oglądaj mecz / skrót na YouTube”** – odpalenie transmisji.
-  3. Pasek reakcji kibiców na żywo (👍 ⚽ 🔥 💪 ❤️).
+  3. Pasek reakcji kibiców z haptyką (⚽ Gol, 🔥 Ogień, 💪 Walka, 👍 Super, ❤️ Klub).
+  4. Nowoczesne karty Flashscore 16:10 z czasem czytania i przycisk rozwijania starszych newsów.
 * **Co powiedzieć:**
   > *"To kluczowa funkcja oszczędzająca czas: **integrujemy aplikację z oficjalnym Fanpage'em klubu na Facebooku**. Wystarczy opublikować post na FB, a on automatycznie pojawi się w aplikacji w zakładce Aktualności! Dodatkowo administrator może wkleić link do transmisji z YouTube, a kibice reagują pod wpisami."*
 
 ---
 
-### KROK 4: Terminarz, Cykliczne Treningi & Inteligentne Powiadomienia PUSH
+### KROK 4: Ekosystem Sponsoringu – Jak Przedstawić i Sprzedać Sponsorów w Aplikacji
+* **Co pokazać:**
+  1. **Pasek Sponsora Głównego (`MainSponsorTopBar`):** Pasek z koroną i logotypem na samej górze ekranu aktualności – widoczny w pierwszej sekundzie po otwarciu aplikacji bez konieczności przewijania.
+  2. **Karta w Strumieniu Wiadomości (`InFeedSponsorCard`):** Elegancka karta partnerska wpleciona naturalnie po 2. newsie – spójna z klubowymi aktualnościami, z podziękowaniem i przyciskiem przejścia na stronę firmy.
+  3. **Kompaktowa Belka Partnerów (`PartnersFlashscoreBanner`):** Dyskretny pasek logotypów w stylu Flashscore z licznikiem partnerów.
+  4. **Katalog Sponsorów z Dropdown Menu (`SponsorsFullModal`):** Nowoczesne okno o stałej wysokości z rozwijanym menu kategorii (*Wszyscy, Główni, Strategiczni, Oficjalni, Partnerzy*) oraz modułem *„Chcesz wesprzeć klub? Zostań sponsorem”* (bezpośredni kontakt do zarządu).
+  5. **Dedykowany Kafelek w Profilu:** Pozycja *⭐ Sponsorzy i Partnerzy Klubu* dostępna dla każdego kibica i rodzica.
+* **Co powiedzieć:**
+  > *"Panie Prezesie, to jest gotowy mechanizm pozyskiwania pieniędzy dla klubu. Lokalne firmy chcą wspierać sport, ale oczekują widoczności. W naszej aplikacji nie ma brzydkich reklam Google – mamy dedykowaną, prestiżową przestrzeń klubową: Sponsor Główny na samej górze, Sponsor Strategiczny w kartach newsów, a pozostali partnerzy na belce i w oficjalnym katalogu. Klub może sprzedać te miejsca lokalnym firmom i nie tylko sfinansować aplikację, ale mieć dodatkowe 10 000 – 20 000 zł rocznie do budżetu akademii!"*
+
+---
+
+### KROK 5: Terminarz, Cykliczne Treningi & Inteligentne Powiadomienia PUSH
 * **Co pokazać:** 
   1. Terminarz i przyciski obecności (*Zarezerwuj / Odwołaj*).
   2. Tworzenie treningu cyklicznego: wybór dni tygodnia (np. Wtorek, Środa) i czasu trwania (np. 6 miesięcy) – automatyczne wygenerowanie 26 treningów jednym kliknięciem.
@@ -59,7 +73,7 @@
 
 ---
 
-### KROK 5: Ogólnodostępny Grafik Boiska / Orlika & Rezerwacje
+### KROK 6: Ogólnodostępny Grafik Boiska / Orlika & Rezerwacje
 * **Co pokazać:** 
   1. Zakładka *Rezerwacja Orlika* dostępna dla każdego (mieszkańcy i rodzice sprawdzają grafik bez logowania).
   2. Wyraźne oznaczenie **`🚫 ORLIK ZAJĘTY`** z czerwonym paskiem, gdy na boisku trenuje drużyna klubowa.
@@ -70,14 +84,14 @@
 
 ---
 
-### KROK 6: Czat Klubowy & Dedykowana Sekcja Trenerów
+### KROK 7: Czat Klubowy & Dedykowana Sekcja Trenerów
 * **Co pokazać:** Zakładka *Czat*, sekcję *Sztab GKS*, wydzieloną kategorię *Trenerzy* (dla Admina) oraz czaty bezpośrednie z awatarami.
 * **Co powiedzieć:**
   > *"Przenosimy komunikację z Messengera do oficjalnej aplikacji. Wszyscy trenerzy i zarząd mają wspólny Czat Sztabu. Administrator ma wydzieloną kategorię 'Trenerzy', skąd jednym kliknięciem rozpoczyna prywatną rozmowę z wybranym szkoleniowcem."*
 
 ---
 
-### KROK 7: Panel Administratora & Automatyczne Konta Trenerów
+### KROK 8: Panel Administratora & Automatyczne Konta Trenerów
 * **Co pokazać:** Panel z poziomu Profilu -> *Zarządzaj Trenerami* i *Zarządzaj Zespołami* (archiwizacja drużyn `is_active`).
 * **Co powiedzieć:**
   > *"Administrator zarządza całą strukturą klubu. Tworząc konto trenera, **wyłączyliśmy wymóg potwierdzania e-maila** – trener dostaje od admina dane do logowania i od razu korzysta z aplikacji bez szukania linków w skrzynce."*
@@ -113,11 +127,34 @@ Nie podawaj klubowi skomplikowanych i dużych widełek cenowych. Zamiast tego pr
 
 ---
 
-## 🚀 4. Model Sponsora Tytularnego – Jak zaoferować klubowi aplikację za 0 zł?
+## 🚀 4. Ekosystem Monetyzacji – Jak Przedstawić Pakiety Sponsoringowe w Aplikacji?
 
-To najważniejszy argument sprzedażowy w rozmowie z Prezesem Klubu:
+To najważniejszy argument sprzedażowy w rozmowie z Prezesem Klubu. Pokaż mu, jak aplikacja staje się **źródłem zysku** dla klubu:
 
-> *"Panie Prezesie, ta aplikacja nie musi kosztować klubu ani złotówki z własnego budżetu. Wystarczy pozyskać 1 Lokalnego Sponsora Tytularnego (np. lokalnego dewelopera, firmę transportową, stację paliw lub hurtownię), który wpłaca 390 zł miesięcznie w zamian za tytuł 'Oficjalnego Partnera Aplikacji Klubowej' i stały baner na ekranie głównym. Sponsor zyskuje prestiż i dotarcie do setek rodziców oraz kibiców, a klub ma profesjonalną aplikację całkowicie za darmo!"*
+> *"Panie Prezesie, ta aplikacja nie musi kosztować klubu ani złotówki z własnego budżetu. Przygotowaliśmy w aplikacji 3 gotowe poziomy ekspozycji sponsorskiej, które klub może sprzedać lokalnym przedsiębiorcom:"*
+
+### 🏆 Gotowe Pakiety Reklamowe do Sprzedaży przez Klub:
+
+1. **👑 Pakiet Tytularny / Sponsor Główny (1 miejsce):**
+   - **Gdzie:** Stały pasek na samej górze ekranu aktualności z koroną (`MainSponsorTopBar`) + pierwsze miejsce w katalogu partnerów.
+   - **Rekomendowana cena dla sponsora:** **500 – 1 000 zł / miesiąc**
+2. **⭐ Pakiet Strategiczny / Karta w Newsach (1–2 miejsca):**
+   - **Gdzie:** Dedykowana, elegancka karta wpleciona naturalnie po 2. newsie (`InFeedSponsorCard`) z logo, hasłem promocyjnym i linkiem www.
+   - **Rekomendowana cena dla sponsora:** **300 – 500 zł / miesiąc**
+3. **🤝 Pakiet Oficjalny Partner / Belka & Katalog (Wielu partnerów):**
+   - **Gdzie:** Logotyp na kompaktowej belce Flashscore pod newsami + pełny profil firmy w katalogu sponsorów z filtrowaniem.
+   - **Rekomendowana cena dla sponsora:** **100 – 200 zł / miesiąc**
+
+### 📈 Realna Kalkulacja Zysku dla Klubu:
+* **Przychód klubu od sponsorów:**
+  - 1 Sponsor Główny: **600 zł / mc**
+  - 1 Sponsor In-Feed: **400 zł / mc**
+  - 3 Partnerów na belce (3 × 150 zł): **450 zł / mc**
+  - **ŁĄCZNY PRZYCHÓD KLUBU:** **1 450 zł / mc**
+* **Koszt utrzymania aplikacji:** **390 zł / mc**
+* **🎉 CZYSTY ZYSK DLA KLUBU NA RĘKĘ:** **+1 060 zł / mc (ponad 12 700 zł rocznie do budżetu akademii!)**
+
+> Prezes słysząc, że aplikacja nie tylko nic go nie kosztuje, ale jeszcze **zarabia na sprzęt i wyjazdy dla dzieci ponad 12 tysięcy złotych rocznie**, podpisuje umowę bez wahania!
 
 ---
 
@@ -184,34 +221,29 @@ Dzięki temu masz pełną gwarancję, że Twoja marża nigdy nie spadnie, a przy
 ## 🤝 8. Jak przeprowadzić negocjacje krok po kroku?
 
 1. **Pokaż działającą aplikację na swoim telefonie (lub zainstaluj im z przygotowanego pliku APK).**
-2. **Zaprezentuj grafik Orlika, cykliczne treningi oraz automatyczny sync z FB.**
-3. **Zaproponuj Model Sponsora Tytularnego:** 
-   > *"Pokażmy to lokalnemu sponsorowi – przy 390 zł/mc aplikacja wychodzi dla klubu całkowicie za 0 zł."*
+2. **Zaprezentuj grafik Orlika, cykliczne generowanie treningów, automatyczny sync z FB oraz Ekosystem Sponsorów** (pasek z koroną, kartę w strumieniu newsów i katalog partnerów z filtrami).
+3. **Przedstaw Kalkulację Finansową dla Klubu (Aplikacja za 0 zł + Zysk):** 
+   > *"Panie Prezesie, sprzedajemy 1 lokalnemu partnerowi Pakiet Główny za 500 zł/mc i jednemu Pakiet w Aktualnościach za 300 zł/mc. Aplikacja wychodzi dla klubu całkowicie za 0 zł, a klub zyskuje dodatkowe kilkaset złotych co miesiąc na sprzęt piłkarski."*
 4. **Zaproponuj wdrożenie startowe za 990 zł + abonament 390 zł/mc.**
 
+---
 
+## 🌟 9. Dlaczego aplikacja jest w 100% gotowa do prezentacji i wdrożenia?
 
+### 🏆 Kompletność 6 Głównych Obszarów Klubu:
+* **Dla Kibica:** Dostęp do newsów z czasem czytania, pełnowymiarowy czytnik artykułów Slide-Up Sheet, reakcje kibiców z haptyką, terminarz meczów seniorów i transmisje YouTube bez konieczności logowania.
+* **Dla Sponsorów & Finansów:** Wbudowany silnik reklamowy (pasek Sponsora Głównego na samej górze, organiczna karta po 2. newsie, wstęga partnerów Flashscore, katalog z dropdownem kategorii i moduł kontaktu dla nowych firm).
+* **Dla Rodzica i Zawodnika:** Przejrzysty terminarz zbiórek, potwierdzanie obecności 1 kliknięciem, bezpośredni czat z trenerem, subkonto dziecka podpięte pod rodzica.
+* **Dla Trenera:** Generowanie grafiku na 6 miesięcy jednym kliknięciem, lista obecności, czat sztabu, rezerwacje boiska.
+* **Dla Zarządu / Admina:** Pełna kontrola nad klubem, dodawanie trenerów bez czekania na maile, tworzenie i archiwizacja roczników.
+* **Dla Gminy i Mieszkańców:** Przejrzysty, ogólnodostępny grafik Orlika eliminujący kłótnie o dostęp do boiska.
 
+### ⚙️ Warstwa Technologiczna i Nowoczesny Design:
+* **Brak błędów (TypeScript & 0 linter errors):** Cały kod jest w pełni otypowany (`npx tsc --noEmit` kończy się kodem 0).
+* **Nowoczesny UI/UX (Brak pudełkowości):** Barwy Royal Blue (`#1D4ED8`), dopasowana typografia Outfit, płynny animowany dolny pasek nawigacji (`ClubTabBar`), wysuwany arkusz czytnika i interaktywne reakcje.
+* **Supabase Realtime & Baza w Chmurze:** Bezpieczne reguły RLS, natychmiastowe odświeżanie czatu, ogłoszeń i powiadomień.
+* **Aktualizacje Bezprzewodowe (EAS Update):** Możliwość wdrażania poprawek bez konieczności ponownego zatwierdzania w Google Play / App Store.
 
-
-
-
-
-🌟 Dlaczego cała aplikacja jest w pełni gotowa do prezentacji?
-Kompletność 5 Głównych Obszarów Klubu:
-
-Dla Kibica: Dostęp do newsów, terminarza meczów seniorów i transmisji wideo bez logowania.
-Dla Rodzica i Zawodnika: Przejrzysty terminarz zbiórek, potwierdzanie obecności 1 kliknięciem, bezpośredni czat z trenerem, subkonto dziecka podpięte pod rodzica.
-Dla Trenera: Generowanie grafiku na pół roku jednym kliknięciem, lista obecności, czat sztabu, rezerwacje boiska.
-Dla Zarządu / Admina: Pełna kontrola nad klubem, dodawanie trenerów bez czekania na maile, tworzenie i archiwizacja roczników.
-Dla Gminy i Mieszkańców: Przejrzysty, ogólnodostępny grafik Orlika eliminujący kłótnie o dostęp do boiska.
-Warstwa Technologiczna i Nowoczesny Design:
-
-Brak błędów (TypeScript & 0 linter errors): Cały kod jest w pełni otypowany i stabilny.
-Nowoczesny UI: Barwy Royal Blue (#1D4ED8), dopasowana typografia Outfit, płynny animowany dolny pasek nawigacji (ClubTabBar), natywne modale z herbem klubu.
-Supabase Realtime & Baza w Chmurze: Bezpieczne reguły RLS, natychmiastowe odświeżanie czatu i powiadomień.
-Aktualizacje Bezprzewodowe (EAS Update): Możliwość wdrażania poprawek bez konieczności ponownego zatwierdzania w Google Play / App Store.
-Porównanie z rynkiem (np. SportBM, ProTrainUp):
-
-Komercyjne systemy kosztują kluby tysiące złotych rocznie, a są skomplikowane i zniechęcają rodziców nadmiarem tabelek.
-Twoja aplikacja jest lekka, intuicyjna, ma klubowy branding (herb, barwy) i wygląda jak dedykowany produkt stworzony na zamówienie za kilkadziesiąt tysięcy złotych.
+### 🥇 Porównanie z rynkiem (np. SportBM, ProTrainUp):
+* Komercyjne systemy kosztują kluby tysiące złotych rocznie, a są skomplikowane i zniechęcają rodziców nadmiarem tabelek.
+* Twoja aplikacja jest lekka, intuicyjna, ma klubowy branding (herb, barwy) i wygląda jak dedykowany produkt stworzony na zamówienie za kilkadziesiąt tysięcy złotych.

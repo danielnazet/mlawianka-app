@@ -13,6 +13,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  TouchableOpacity,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
@@ -34,7 +35,11 @@ import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
-import SponsorsSection from "../../components/SponsorsSection";
+import {
+  SponsorsFullModal,
+  useSponsors,
+  handleContactClubSponsor,
+} from "../../components/SponsorsSection";
 
 type InfoRowProps = {
   icon: string;
@@ -78,7 +83,7 @@ function InfoRow({
   );
 }
 
-function GuestProfile() {
+function GuestProfile({ onOpenSponsors }: { onOpenSponsors?: () => void }) {
   return (
     <ScrollView
       contentContainerStyle={styles.guestScrollContent}
@@ -208,7 +213,29 @@ function GuestProfile() {
         powiązane z kontem rodzica lub opiekuna.
       </Text>
 
-      <SponsorsSection />
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={onOpenSponsors}
+        style={styles.sponsorMenuRow}
+      >
+        <View style={styles.sponsorMenuIconWrap}>
+          <MaterialCommunityIcons name="star-shooting" size={20} color="#D97706" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.sponsorMenuTitle}>Sponsorzy i Partnerzy Klubu</Text>
+          <Text style={styles.sponsorMenuSubtitle}>Poznaj firmy wspierające GKS Strzegowo</Text>
+        </View>
+        <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.textLight} />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        activeOpacity={0.7}
+        onPress={handleContactClubSponsor}
+        style={styles.becomeSponsorLink}
+      >
+        <MaterialCommunityIcons name="handshake-outline" size={16} color={COLORS.primary} />
+        <Text style={styles.becomeSponsorLinkText}>Chcesz wesprzeć klub? Zostań sponsorem GKS</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -232,6 +259,8 @@ export default function ProfileScreen() {
 
   const [childrenList, setChildrenList] = useState<any[]>([]);
   const [teamsList, setTeamsList] = useState<any[]>([]);
+  const { sponsors } = useSponsors();
+  const [sponsorsModalVisible, setSponsorsModalVisible] = useState(false);
   const [addChildModalVisible, setAddChildModalVisible] = useState(false);
   const [teamModalVisible, setTeamModalVisible] = useState(false);
   const [newChildFirstName, setNewChildFirstName] = useState("");
@@ -556,7 +585,12 @@ export default function ProfileScreen() {
   if (!user) {
     return (
       <View style={styles.screen}>
-        <GuestProfile />
+        <GuestProfile onOpenSponsors={() => setSponsorsModalVisible(true)} />
+        <SponsorsFullModal
+          visible={sponsorsModalVisible}
+          onDismiss={() => setSponsorsModalVisible(false)}
+          sponsors={sponsors}
+        />
       </View>
     );
   }
@@ -859,7 +893,20 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        <SponsorsSection />
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setSponsorsModalVisible(true)}
+          style={styles.sponsorMenuRow}
+        >
+          <View style={styles.sponsorMenuIconWrap}>
+            <MaterialCommunityIcons name="star-shooting" size={20} color="#D97706" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sponsorMenuTitle}>Sponsorzy i Partnerzy Klubu</Text>
+            <Text style={styles.sponsorMenuSubtitle}>Poznaj firmy wspierające GKS Strzegowo</Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.textLight} />
+        </TouchableOpacity>
 
         <Button
           mode="outlined"
@@ -875,10 +922,26 @@ export default function ProfileScreen() {
           Wyloguj się
         </Button>
 
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={handleContactClubSponsor}
+          style={styles.becomeSponsorLink}
+        >
+          <MaterialCommunityIcons name="handshake-outline" size={15} color={COLORS.primary} />
+          <Text style={styles.becomeSponsorLinkText}>Chcesz wesprzeć klub? Zostań sponsorem GKS</Text>
+        </TouchableOpacity>
+
         <Text style={styles.versionText}>
           GKS Strzegowo
         </Text>
       </ScrollView>
+
+      {/* Modal pełnej listy sponsorów i partnerów */}
+      <SponsorsFullModal
+        visible={sponsorsModalVisible}
+        onDismiss={() => setSponsorsModalVisible(false)}
+        sponsors={sponsors}
+      />
 
       {/* Modal Dodawania Nowego Dziecka */}
       <Portal>
@@ -1041,7 +1104,7 @@ const styles = StyleSheet.create({
 
   scrollContent: {
     padding: 16,
-    paddingBottom: 40,
+    paddingBottom: 130,
   },
 
   profileHero: {
@@ -1253,7 +1316,7 @@ const styles = StyleSheet.create({
   guestScrollContent: {
     flexGrow: 1,
     padding: 16,
-    paddingBottom: 36,
+    paddingBottom: 130,
   },
 
   guestHero: {
@@ -1369,5 +1432,58 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     textAlign: "center",
+  },
+
+  sponsorMenuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginTop: 12,
+    marginBottom: 14,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  sponsorMenuIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: "#FEF3C7",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  sponsorMenuTitle: {
+    fontSize: 14.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textDark,
+    marginBottom: 2,
+  },
+  sponsorMenuSubtitle: {
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+    color: COLORS.textLight,
+  },
+  becomeSponsorLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    marginTop: 18,
+    marginBottom: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  becomeSponsorLinkText: {
+    fontSize: 13,
+    fontFamily: FONTS.semiBold,
+    color: COLORS.primary,
+    textDecorationLine: "underline",
   },
 });
