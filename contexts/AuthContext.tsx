@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	const [profile, setProfile] = useState<Profile | null>(null);
 	const [loading, setLoading] = useState(true);
 
-	const fetchProfile = async (userId: string) => {
+	const fetchProfile = async (userId: string, retries = 2) => {
 		try {
 			const { data, error } = await supabase
 				.from("profiles")
@@ -35,6 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 				.single();
 
 			if (error) {
+				if (error.code === "PGRST303" && retries > 0) {
+					console.warn("[AuthContext] PGRST303 (clock skew) detected, retrying fetchProfile in 1.5s...");
+					setTimeout(() => {
+						fetchProfile(userId, retries - 1);
+					}, 1500);
+					return;
+				}
 				if (error.code !== "PGRST116") {
 					console.error("Error fetching profile inside provider:", error);
 				}
