@@ -21,12 +21,11 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.gksstrzegowo.app",
+      "androidNavigationBar": {
+        "visible": "sticky-immersive",
+        "backgroundColor": "#00000000"
+      },
       "permissions": [
-        "android.permission.INTERNET",
-        "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.VIBRATE",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.RECORD_AUDIO",
         "android.permission.INTERNET",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.VIBRATE",
