@@ -74,7 +74,7 @@ export default function TabLayout() {
 
 	return (
 		<Tabs
-			tabBar={(props: any) => <ClubTabBar {...props} />}
+			tabBar={(props) => <ClubTabBar {...props} />}
 			screenOptions={{
 				headerShown: true,
 				headerTitle: () => <HeaderTitle />,

@@ -1,5 +1,5 @@
 import React, { ComponentProps, useEffect, useRef, useState } from "react";
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import type { Tabs } from "expo-router";
 
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -16,6 +16,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS } from "../css/colors";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
+type BottomTabBarProps = Parameters<
+  NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
+>[0];
 
 type TabDefinition = {
   label: string;
@@ -156,7 +159,8 @@ function TabButton({
 export function ClubTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
 
@@ -266,7 +270,7 @@ export function ClubTabBar({
                   : undefined;
 
               const onPress = () => {
-                const event = navigation.emit({
+                const event = emitter.emit({
                   type: "tabPress",
                   target: route.key,
                   canPreventDefault: true,
@@ -277,15 +281,12 @@ export function ClubTabBar({
                     Haptics.ImpactFeedbackStyle.Light,
                   );
 
-                  navigation.navigate(
-                    route.name,
-                    route.params,
-                  );
+                  navigateToTab(route.key);
                 }
               };
 
               const onLongPress = () => {
-                navigation.emit({
+                emitter.emit({
                   type: "tabLongPress",
                   target: route.key,
                 });
