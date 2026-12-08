@@ -58,7 +58,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	const [toastVisible, setToastVisible] = useState(false);
 
 	const slideAnim = useRef(new Animated.Value(-120)).current;
-	const toastTimeout = useRef<NodeJS.Timeout | null>(null);
+	const toastTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	const [appState, setAppState] = useState(AppState.currentState);
 
