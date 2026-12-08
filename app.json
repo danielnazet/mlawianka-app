@@ -21,10 +21,6 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.gksstrzegowo.app",
-      "androidNavigationBar": {
-        "visible": "sticky-immersive",
-        "backgroundColor": "#00000000"
-      },
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -58,7 +54,8 @@
           "icon": "./assets/icon.png",
           "color": "#1d4ed8"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "router": {},

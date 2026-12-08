@@ -29,7 +29,7 @@ import {
 import { router, useNavigation } from "expo-router";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
-import Swipeable from "react-native-gesture-handler/Swipeable";
+import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
@@ -791,7 +791,7 @@ const targetDay = calendarDays[targetIndex];
 					</Card>
 				) : (
 					daySlots.map((slot) => {
-						let swipeableRef: Swipeable | null = null;
+						let swipeableRef: SwipeableMethods | null = null;
 
 						const renderRightActions = () => (
 							<View style={styles.swipeActionsContainer}>
@@ -875,7 +875,7 @@ const targetDay = calendarDays[targetIndex];
 
 						if (slot.canManage) {
 							return (
-								<Swipeable
+								<ReanimatedSwipeable
 									key={slot.id}
 									ref={(ref) => {
 										swipeableRef = ref;
@@ -885,7 +885,7 @@ const targetDay = calendarDays[targetIndex];
 									overshootRight={false}
 								>
 									{card}
-								</Swipeable>
+								</ReanimatedSwipeable>
 							);
 						}
 						return <View key={slot.id}>{card}</View>;

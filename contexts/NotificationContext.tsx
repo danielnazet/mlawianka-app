@@ -187,7 +187,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	// Obsługa odznak ikony aplikacji (Badge count) przy przechodzeniu w tło
 	useEffect(() => {
 		const handleAppStateChange = async (nextAppState: AppStateStatus) => {
-			if (appState.match(/inactive|background/) && nextAppState === "active") {
+			if (appState?.match(/inactive|background/) && nextAppState === "active") {
 				// Wyczyszczenie odznaki przy powrocie do aplikacji
 				if (Platform.OS !== "web") {
 					await Notifications.setBadgeCountAsync(0);

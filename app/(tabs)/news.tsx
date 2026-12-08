@@ -16,7 +16,7 @@ import { SAMPLE_IMAGES } from "../../constants";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { decode } from "base64-arraybuffer";
-import Swipeable from "react-native-gesture-handler/Swipeable";
+import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { LinearGradient } from "expo-linear-gradient";
 import SponsorsSection, {
 	useSponsors,
@@ -694,7 +694,7 @@ export default function NewsScreen() {
 
 	const renderNewsItem = ({ item, index }: { item: NewsItem; index: number }) => {
 		const imageUrl = getNewsImage(item, index);
-		let swipeableRef: Swipeable | null = null;
+		let swipeableRef: SwipeableMethods | null = null;
 		const itemReactions = reactions[item.id] || {};
 		const totalReactions = Object.values(itemReactions).reduce((sum, val) => sum + val, 0);
 		const readTime = getReadTime(item.content);
@@ -781,14 +781,14 @@ export default function NewsScreen() {
 			if (user && profile?.role === "admin") {
 				return (
 					<View style={{ marginBottom: 16 }}>
-						<Swipeable
+						<ReanimatedSwipeable
 							ref={ref => { swipeableRef = ref; }}
 							renderRightActions={renderRightActions(true)}
 							friction={2}
 							rightThreshold={40}
 						>
 							{content}
-						</Swipeable>
+						</ReanimatedSwipeable>
 					</View>
 				);
 			}
@@ -851,14 +851,14 @@ export default function NewsScreen() {
 		const isRoleAdmin = !!(user && profile?.role === "admin");
 		const cardElement = isRoleAdmin ? (
 			<View style={{ marginBottom: 10 }}>
-				<Swipeable
+				<ReanimatedSwipeable
 					ref={ref => { swipeableRef = ref; }}
 					renderRightActions={renderRightActions(false)}
 					friction={2}
 					rightThreshold={40}
 				>
 					{content}
-				</Swipeable>
+				</ReanimatedSwipeable>
 			</View>
 		) : (
 			<View style={{ marginBottom: 10 }}>{content}</View>

@@ -26,7 +26,7 @@ import {
 import { router } from "expo-router";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
-import Swipeable from "react-native-gesture-handler/Swipeable";
+import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
@@ -728,7 +728,7 @@ export default function TrainingScreen() {
 	}
 
 	const renderTrainingCard = (training: Training) => {
-		let swipeableRef: Swipeable | null = null;
+		let swipeableRef: SwipeableMethods | null = null;
 		const canManage = isCoachOrAdmin && canManageEvent(training.team_id);
 
 		const renderRightActions = () => (
@@ -790,7 +790,7 @@ export default function TrainingScreen() {
 
 		if (canManage) {
 			return (
-				<Swipeable
+				<ReanimatedSwipeable
 					key={`tr-${training.id}`}
 					ref={(ref) => {
 						swipeableRef = ref;
@@ -800,14 +800,14 @@ export default function TrainingScreen() {
 					overshootRight={false}
 				>
 					{card}
-				</Swipeable>
+				</ReanimatedSwipeable>
 			);
 		}
 		return <View key={`tr-${training.id}`}>{card}</View>;
 	};
 
 	const renderMatchCard = (match: Match) => {
-		let swipeableRef: Swipeable | null = null;
+		let swipeableRef: SwipeableMethods | null = null;
 		const canManage = isCoachOrAdmin && canManageEvent(match.team_id);
 
 		const renderRightActions = () => (
@@ -881,7 +881,7 @@ export default function TrainingScreen() {
 
 		if (canManage) {
 			return (
-				<Swipeable
+				<ReanimatedSwipeable
 					key={`mt-${match.id}`}
 					ref={(ref) => {
 						swipeableRef = ref;
@@ -891,7 +891,7 @@ export default function TrainingScreen() {
 					overshootRight={false}
 				>
 					{card}
-				</Swipeable>
+				</ReanimatedSwipeable>
 			);
 		}
 		return <View key={`mt-${match.id}`}>{card}</View>;
