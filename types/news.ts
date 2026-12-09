@@ -8,6 +8,7 @@ export interface NewsItem {
 	images?: string[] | null;
 	is_important?: boolean;
 	youtube_url?: string | null;
+	target_team_ids?: number[] | null;
 }
 
 export interface AnnouncementItem {
