@@ -21,6 +21,7 @@ import {
 	InFeedSponsorCard,
 	PartnersFlashscoreBanner,
 	SponsorsFullModal,
+	selectFeaturedSponsor,
 } from "../../components/SponsorsSection";
 import { sendExpoPushNotification } from "../../lib/notifications";
 import NewsEditor from "../../components/news/NewsEditor";
@@ -125,6 +126,7 @@ export default function NewsScreen() {
 	const [tabIndicatorX] = useState(() => new Animated.Value(0));
 	const visibleActiveTab = user ? activeTab : "news";
 	const visibleNews = user ? news : news.filter((item) => item.is_public);
+	const featuredSponsor = selectFeaturedSponsor(sponsors);
 
 	const tabs = [
 		{ id: "news", label: "News", icon: "newspaper-variant-outline", activeIcon: "newspaper-variant" },
@@ -687,12 +689,7 @@ export default function NewsScreen() {
 		);
 
 		// Naturalne wplecenie karty Sponsora Głównego / Strategicznego po 2. newsie
-		if (index === 1) {
-			const featuredSponsor =
-				sponsors.find((s) => s.category === "main") ||
-				sponsors.find((s) => s.category === "strategic") ||
-				(sponsors.length > 0 ? sponsors[0] : undefined);
-
+		if (user && index === 1) {
 			return (
 				<View>
 					{cardElement}
@@ -1027,32 +1024,38 @@ export default function NewsScreen() {
 						}
 						ListHeaderComponent={
 							!user ? (
-								<View style={styles.guestNewsCtaCard}>
-									<View style={styles.guestNewsCtaIcon}>
-										<MaterialCommunityIcons name="account-group-outline" size={26} color={COLORS.primary} />
+								<View>
+									<View style={styles.guestNewsCtaCard}>
+										<View style={styles.guestNewsCtaIcon}>
+											<MaterialCommunityIcons name="account-group-outline" size={26} color={COLORS.primary} />
+										</View>
+										<Text style={styles.guestNewsCtaTitle}>Więcej aktualności z życia akademii</Text>
+										<Text style={styles.guestNewsCtaText}>
+											Zaloguj się lub zarejestruj, aby zobaczyć aktualności akademii.
+										</Text>
+										<View style={styles.guestNewsCtaActions}>
+											<TouchableOpacity
+												activeOpacity={0.8}
+												style={styles.guestNewsLoginBtn}
+												onPress={() => router.push("/auth/login")}
+											>
+												<MaterialCommunityIcons name="login" size={16} color={COLORS.white} />
+												<Text style={styles.guestNewsLoginBtnText}>Zaloguj się</Text>
+											</TouchableOpacity>
+											<TouchableOpacity
+												activeOpacity={0.8}
+												style={styles.guestNewsRegisterBtn}
+												onPress={() => router.push("/auth/register")}
+											>
+												<MaterialCommunityIcons name="account-plus-outline" size={16} color={COLORS.primary} />
+												<Text style={styles.guestNewsRegisterBtnText}>Zarejestruj się</Text>
+											</TouchableOpacity>
+										</View>
 									</View>
-									<Text style={styles.guestNewsCtaTitle}>Więcej aktualności z życia akademii</Text>
-									<Text style={styles.guestNewsCtaText}>
-										Zaloguj się lub zarejestruj, aby zobaczyć aktualności akademii.
-									</Text>
-									<View style={styles.guestNewsCtaActions}>
-										<TouchableOpacity
-											activeOpacity={0.8}
-											style={styles.guestNewsLoginBtn}
-											onPress={() => router.push("/auth/login")}
-										>
-											<MaterialCommunityIcons name="login" size={16} color={COLORS.white} />
-											<Text style={styles.guestNewsLoginBtnText}>Zaloguj się</Text>
-										</TouchableOpacity>
-										<TouchableOpacity
-											activeOpacity={0.8}
-											style={styles.guestNewsRegisterBtn}
-											onPress={() => router.push("/auth/register")}
-										>
-											<MaterialCommunityIcons name="account-plus-outline" size={16} color={COLORS.primary} />
-											<Text style={styles.guestNewsRegisterBtnText}>Zarejestruj się</Text>
-										</TouchableOpacity>
-									</View>
+									<InFeedSponsorCard
+										sponsor={featuredSponsor}
+										onOpenModal={() => setSponsorsModalVisible(true)}
+									/>
 								</View>
 							) : undefined
 						}
