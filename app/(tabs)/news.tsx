@@ -223,7 +223,7 @@ export default function NewsScreen() {
 	useEffect(() => {
 		if (profile?.role === "admin") {
 			const fetchTeams = async () => {
-				const { data } = await supabase.from("teams").select("id, name");
+				const { data } = await supabase.from("teams").select("id, name, coach_id").eq("is_active", true);
 				if (data) setTeams(data);
 			};
 			fetchTeams();
@@ -1451,6 +1451,7 @@ export default function NewsScreen() {
 			<NewsEditor
 				visible={isAddNewsVisible}
 				newsItem={editedNews}
+				teams={sortTeamsOrdered(teams)}
 				onDismiss={handleCloseNewsEditor}
 				onSaved={() => {
 					handleCloseNewsEditor();

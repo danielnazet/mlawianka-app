@@ -3,23 +3,26 @@ import {
 	ActivityIndicator,
 	Alert,
 	Image,
+	KeyboardAvoidingView,
+	Modal,
 	Platform,
 	ScrollView,
 	TouchableOpacity,
 	View,
 } from "react-native";
-import { Button, Dialog, Portal, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
+import { Button, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { decode } from "base64-arraybuffer";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { styles } from "../../css/news";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
 import { supabase } from "../../lib/supabase";
 import { sendExpoPushNotification } from "../../lib/notifications";
-import type { NewsItem } from "../../types";
+import type { NewsItem, Team } from "../../types";
 
 const MAX_IMAGES = 3;
 const EMOJI_LIST = ["⚽", "📢", "🏆", "🚨", "📌", "🗓️", "🥇", "🥈", "🥉", "💪", "🔥", "🧤", "🎯", "👍", "⭐", "❓", "❗", "💬", "❤️", "🙌"];
@@ -27,17 +30,19 @@ const EMOJI_LIST = ["⚽", "📢", "🏆", "🚨", "📌", "🗓️", "🥇", "�
 type NewsEditorProps = {
 	visible: boolean;
 	newsItem: NewsItem | null;
+	teams: Team[];
 	onDismiss: () => void;
 	onSaved: () => void;
 };
 
-export default function NewsEditor({ visible, newsItem, onDismiss, onSaved }: NewsEditorProps) {
+export default function NewsEditor({ visible, newsItem, teams, onDismiss, onSaved }: NewsEditorProps) {
 	if (!visible) return null;
 
 	return (
 		<NewsEditorDialog
 			key={newsItem?.id ?? "new"}
 			newsItem={newsItem}
+			teams={teams}
 			onDismiss={onDismiss}
 			onSaved={onSaved}
 		/>
@@ -46,6 +51,7 @@ export default function NewsEditor({ visible, newsItem, onDismiss, onSaved }: Ne
 
 function NewsEditorDialog({
 	newsItem,
+	teams,
 	onDismiss,
 	onSaved,
 }: Omit<NewsEditorProps, "visible">) {
@@ -60,6 +66,10 @@ function NewsEditorDialog({
 	);
 	const [isImportant, setIsImportant] = useState(newsItem?.is_important || false);
 	const [isPublic, setIsPublic] = useState(newsItem?.is_public ?? false);
+	const [audienceMode, setAudienceMode] = useState<"all" | "teams">(
+		!newsItem?.is_public && newsItem?.target_team_ids?.length ? "teams" : "all"
+	);
+	const [targetTeamIds, setTargetTeamIds] = useState<number[]>(newsItem?.target_team_ids ?? []);
 	const [youtubeUrl, setYoutubeUrl] = useState(newsItem?.youtube_url || "");
 	const [saving, setSaving] = useState(false);
 
@@ -150,6 +160,10 @@ function NewsEditorDialog({
 			Alert.alert("Brak danych", "Tytuł i treść są wymagane.");
 			return;
 		}
+		if (!isPublic && audienceMode === "teams" && targetTeamIds.length === 0) {
+			Alert.alert("Brak odbiorców", "Wybierz co najmniej jedną grupę.");
+			return;
+		}
 
 		try {
 			setSaving(true);
@@ -170,6 +184,7 @@ function NewsEditorDialog({
 				is_important: isImportant,
 				is_public: isPublic,
 				youtube_url: youtubeUrl.trim() || null,
+				target_team_ids: isPublic || audienceMode === "all" ? null : targetTeamIds,
 			};
 
 			if (newsItem) {
@@ -186,6 +201,7 @@ function NewsEditorDialog({
 					title: isImportant ? `🔥 ${trimmedTitle}` : `⚽ ${trimmedTitle}`,
 					body: trimmedContent.slice(0, 140) + (trimmedContent.length > 140 ? "..." : ""),
 					data: { screen: "/news", tab: "news" },
+					targetTeamIds: isPublic || audienceMode === "all" ? null : targetTeamIds,
 					isImportant,
 				});
 			}
@@ -205,17 +221,106 @@ function NewsEditorDialog({
 	};
 
 	return (
-		<Portal>
-			<Dialog visible onDismiss={closeEditor} style={styles.dialogContainer}>
-				<Dialog.Title style={styles.dialogTitle}>
-					{newsItem ? "Edytuj aktualność" : "Dodaj nową aktualność"}
-				</Dialog.Title>
-				<Dialog.Content style={styles.dialogContent}>
+		<Modal
+			visible
+			transparent
+			animationType="slide"
+			statusBarTranslucent
+			onRequestClose={closeEditor}
+		>
+			<KeyboardAvoidingView
+				style={styles.editorBackdrop}
+				behavior={Platform.OS === "ios" ? "padding" : undefined}
+			>
+				<SafeAreaView style={styles.editorSheet} edges={["top", "bottom"]}>
+					<View style={styles.editorHeader}>
+						<View style={styles.editorHeaderText}>
+							<Text style={styles.editorEyebrow}>AKTUALNOŚCI</Text>
+							<Text style={styles.editorTitle}>
+								{newsItem ? "Edytuj aktualność" : "Nowa aktualność"}
+							</Text>
+						</View>
+						<TouchableOpacity
+							onPress={closeEditor}
+							disabled={saving}
+							accessibilityRole="button"
+							accessibilityLabel="Zamknij edytor aktualności"
+							style={styles.editorCloseButton}
+						>
+							<MaterialIcons name="close" size={24} color={COLORS.textDark} />
+						</TouchableOpacity>
+					</View>
 					<ScrollView
-						style={styles.dialogScrollForm}
+						style={styles.editorScroll}
+						contentContainerStyle={styles.editorScrollContent}
 						showsVerticalScrollIndicator
 						keyboardShouldPersistTaps="handled"
 					>
+						<View style={styles.audienceSection}>
+							<Text style={styles.newsEditorOptionsTitle}>Odbiorcy</Text>
+							<Text style={styles.audienceDescription}>
+								Wybierz, czy aktualność ma trafić do całej akademii, czy tylko do konkretnych grup.
+							</Text>
+							<SegmentedButtons
+								value={audienceMode}
+								onValueChange={(value) => setAudienceMode(value as "all" | "teams")}
+								buttons={[
+									{ value: "all", label: "Cała akademia", icon: "account-group-outline" },
+									{ value: "teams", label: "Wybrane grupy", icon: "account-multiple-outline", disabled: isPublic },
+								]}
+								style={styles.audienceButtons}
+							/>
+							{isPublic && (
+								<Text style={styles.audienceHint}>
+									Publiczna aktualność jest kierowana do całej akademii i pozostaje dostępna także bez logowania.
+								</Text>
+							)}
+							{!isPublic && audienceMode === "teams" && (
+								<View style={styles.teamSelector}>
+									{teams.length > 0 ? (
+										<View style={styles.teamChipGrid}>
+											{teams.map((team) => {
+												const selected = targetTeamIds.includes(team.id);
+												return (
+													<TouchableOpacity
+														key={team.id}
+														activeOpacity={0.8}
+														accessibilityRole="checkbox"
+														accessibilityState={{ checked: selected }}
+														style={[styles.audienceTeamChip, selected && styles.audienceTeamChipSelected]}
+														onPress={() => setTargetTeamIds((current) =>
+															selected
+																? current.filter((id) => id !== team.id)
+																: [...current, team.id]
+														)}
+													>
+														<MaterialIcons
+															name={selected ? "check-circle" : "radio-button-unchecked"}
+															size={18}
+															color={selected ? COLORS.primary : COLORS.textLight}
+														/>
+														<Text
+															style={[
+																styles.audienceTeamChipText,
+																selected && styles.audienceTeamChipTextSelected,
+															]}
+														>
+															{team.name}
+														</Text>
+													</TouchableOpacity>
+												);
+											})}
+										</View>
+									) : (
+										<Text style={styles.audienceEmpty}>Brak aktywnych grup do wyboru.</Text>
+									)}
+									{targetTeamIds.length === 0 && (
+										<Text style={styles.audienceError}>Wybierz co najmniej jedną grupę.</Text>
+									)}
+								</View>
+							)}
+						</View>
+
 						<TextInput
 							label="Tytuł aktualności"
 							value={title}
@@ -314,7 +419,11 @@ function NewsEditorDialog({
 								</Text>
 								<SegmentedButtons
 									value={isPublic ? "public" : "academy"}
-									onValueChange={(value) => setIsPublic(value === "public")}
+									onValueChange={(value) => {
+										const nextIsPublic = value === "public";
+										setIsPublic(nextIsPublic);
+										if (nextIsPublic) setAudienceMode("all");
+									}}
 									buttons={[
 										{ value: "academy", label: "Tylko dla akademii", icon: "shield-lock-outline" },
 										{ value: "public", label: "Publiczny", icon: "earth" },
@@ -343,29 +452,29 @@ function NewsEditorDialog({
 							</View>
 						</View>
 					</ScrollView>
-				</Dialog.Content>
-				<Dialog.Actions style={styles.formActionsRow}>
-					<Button
-						mode="outlined"
-						onPress={closeEditor}
-						style={styles.cancelBtn}
-						textColor={COLORS.textLight}
-						disabled={saving}
-						labelStyle={{ fontFamily: FONTS.bold }}
-					>
-						Anuluj
-					</Button>
-					<Button
-						mode="contained"
-						onPress={saveNews}
-						style={styles.submitBtn}
-						labelStyle={{ fontFamily: FONTS.bold, color: COLORS.white }}
-						disabled={saving}
-					>
-						{saving ? "Zapisywanie..." : newsItem ? "Zapisz" : "Opublikuj"}
-					</Button>
-				</Dialog.Actions>
-			</Dialog>
-		</Portal>
+					<View style={styles.editorActions}>
+						<Button
+							mode="outlined"
+							onPress={closeEditor}
+							style={styles.cancelBtn}
+							textColor={COLORS.textLight}
+							disabled={saving}
+							labelStyle={{ fontFamily: FONTS.bold }}
+						>
+							Anuluj
+						</Button>
+						<Button
+							mode="contained"
+							onPress={saveNews}
+							style={styles.submitBtn}
+							labelStyle={{ fontFamily: FONTS.bold, color: COLORS.white }}
+							disabled={saving}
+						>
+							{saving ? "Zapisywanie..." : newsItem ? "Zapisz" : "Opublikuj"}
+						</Button>
+					</View>
+				</SafeAreaView>
+			</KeyboardAvoidingView>
+		</Modal>
 	);
 }
