@@ -37,11 +37,6 @@ const TAB_CONFIG: Record<string, TabDefinition> = {
     activeIcon: "calendar",
     inactiveIcon: "calendar-outline",
   },
-  booking: {
-    label: "Orlik",
-    activeIcon: "football",
-    inactiveIcon: "football-outline",
-  },
   chat: {
     label: "Czat",
     activeIcon: "chatbubbles",
