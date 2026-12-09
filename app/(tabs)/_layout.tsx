@@ -7,6 +7,7 @@ import { ClubTabBar } from "../../components/ClubTabBar";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNotifications } from "../../contexts/NotificationContext";
 import { FONTS } from "../../css/fonts";
+import { Ionicons } from "@expo/vector-icons";
 
 function HeaderBackground() {
 	return (
@@ -52,6 +53,17 @@ function HeaderTitle() {
 	);
 }
 
+function AcademyHeaderTitle() {
+	return (
+		<View style={styles.headerTitleContainer}>
+			<Text style={styles.headerTitle}>O akademii</Text>
+			<Text style={styles.headerSubtitle}>
+				ROZWÓJ • SPORT • WSPÓLNOTA
+			</Text>
+		</View>
+	);
+}
+
 function HeaderLogo() {
 	return (
 		<View style={styles.logoOuterContainer}>
@@ -65,8 +77,22 @@ function HeaderLogo() {
 	);
 }
 
+function AcademyHeaderIcon() {
+	return (
+		<View style={styles.logoOuterContainer}>
+			<View style={styles.academyHeaderIcon}>
+				<Ionicons
+					name="school-outline"
+					size={23}
+					color={COLORS.primaryDark}
+				/>
+			</View>
+		</View>
+	);
+}
+
 export default function TabLayout() {
-	const { user, profile } = useAuth();
+	const { user } = useAuth();
 	const { unreadChatsCount, unreadAnnouncementsCount } = useNotifications();
 
 	// Warunki dostępu
@@ -118,9 +144,20 @@ export default function TabLayout() {
 			/>
 
 			<Tabs.Screen
+				name="academy"
+				options={{
+					title: "O akademii",
+					headerTitle: () => <AcademyHeaderTitle />,
+					headerLeft: () => <AcademyHeaderIcon />,
+					href: isLoggedIn ? null : undefined,
+				}}
+			/>
+
+			<Tabs.Screen
 				name="training"
 				options={{
 					title: "Terminarz",
+					href: isLoggedIn ? undefined : null,
 				}}
 			/>
 
@@ -136,7 +173,7 @@ export default function TabLayout() {
 			<Tabs.Screen
 				name="profile"
 				options={{
-					title: "Profil",
+					title: isLoggedIn ? "Profil" : "Zaloguj się",
 				}}
 			/>
 		</Tabs>
@@ -200,6 +237,16 @@ const styles = StyleSheet.create({
 		width: 29,
 		height: 29,
 		resizeMode: "contain",
+	},
+	academyHeaderIcon: {
+		width: 39,
+		height: 39,
+		borderRadius: 20,
+		backgroundColor: COLORS.white,
+		alignItems: "center",
+		justifyContent: "center",
+		borderWidth: 1.5,
+		borderColor: "rgba(255,255,255,0.65)",
 	},
 	headerRightSpacer: {
 		width: 50,

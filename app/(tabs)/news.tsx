@@ -999,8 +999,8 @@ export default function NewsScreen() {
 			style={styles.container}
 			imageStyle={styles.backgroundImageStyle}
 		>
-			{/* Custom Pill Tab Switcher */}
-			{renderTabSwitcher()}
+			{/* Górne zakładki służą wyłącznie widokom prywatnym. */}
+			{user ? renderTabSwitcher() : null}
 
 			{/* Prestiżowy, subtelny Top Bar ze Sponsorem Głównym */}
 			<MainSponsorTopBar

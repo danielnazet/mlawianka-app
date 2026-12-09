@@ -35,6 +35,7 @@ import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
+import { findTeamIdByAge, getAgeFromInput } from "../../constants/teams";
 import {
   SponsorsFullModal,
   useSponsors,
@@ -83,164 +84,21 @@ function InfoRow({
   );
 }
 
-function GuestProfile({ onOpenSponsors }: { onOpenSponsors?: () => void }) {
+function GuestRedirectLoader() {
   return (
-    <ScrollView
-      contentContainerStyle={styles.guestScrollContent}
-      showsVerticalScrollIndicator={false}
+    <View
+      accessibilityLabel="Przekierowywanie do logowania"
+      style={styles.loadingContainer}
     >
-      <LinearGradient
-        colors={[
-          COLORS.primaryDark,
-          COLORS.primary,
-        ]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.guestHero}
-      >
-        <View style={styles.guestLogoContainer}>
-          <Image
-            source={require("../assets/logo_gks.png")}
-            style={styles.guestLogo}
-          />
-        </View>
-
-        <Text style={styles.guestHeroTitle}>
-          Twoje miejsce w klubie
-        </Text>
-
-        <Text style={styles.guestHeroDescription}>
-          Zaloguj się, aby otrzymywać informacje od
-          trenerów i mieć dostęp do swojej drużyny.
-        </Text>
-      </LinearGradient>
-
-      <Card style={styles.guestCard}>
-        <Card.Content>
-          <Text style={styles.sectionTitle}>
-            Po zalogowaniu
-          </Text>
-
-          <View style={styles.benefitRow}>
-            <Avatar.Icon
-              size={42}
-              icon="calendar-check"
-              color={COLORS.primary}
-              style={styles.benefitIcon}
-            />
-
-            <View style={styles.benefitContent}>
-              <Text style={styles.benefitTitle}>
-                Terminarz treningów
-              </Text>
-
-              <Text style={styles.benefitDescription}>
-                Sprawdzaj najbliższe treningi, mecze
-                i zmiany w harmonogramie.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.benefitRow}>
-            <Avatar.Icon
-              size={42}
-              icon="message-text"
-              color={COLORS.primary}
-              style={styles.benefitIcon}
-            />
-
-            <View style={styles.benefitContent}>
-              <Text style={styles.benefitTitle}>
-                Komunikacja z trenerem
-              </Text>
-
-              <Text style={styles.benefitDescription}>
-                Odbieraj ważne komunikaty dotyczące
-                swojej drużyny.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.benefitRow}>
-            <Avatar.Icon
-              size={42}
-              icon="account-group"
-              color={COLORS.primary}
-              style={styles.benefitIcon}
-            />
-
-            <View style={styles.benefitContent}>
-              <Text style={styles.benefitTitle}>
-                Informacje o drużynie
-              </Text>
-
-              <Text style={styles.benefitDescription}>
-                Miej dane zawodnika i przypisanie do
-                grupy zawsze pod ręką.
-              </Text>
-            </View>
-          </View>
-        </Card.Content>
-      </Card>
-
-      <Button
-        mode="contained"
-        icon="login"
-        onPress={() => router.push("/auth/login")}
-        buttonColor={COLORS.primary}
-        textColor={COLORS.white}
-        contentStyle={styles.primaryButtonContent}
-        style={styles.primaryButton}
-        labelStyle={styles.buttonLabel}
-      >
-        Zaloguj się
-      </Button>
-
-      <Button
-        mode="outlined"
-        icon="account-plus-outline"
-        onPress={() => router.push("/auth/register")}
-        textColor={COLORS.primary}
-        contentStyle={styles.secondaryButtonContent}
-        style={styles.secondaryButton}
-        labelStyle={styles.buttonLabel}
-      >
-        Utwórz konto
-      </Button>
-
-      <Text style={styles.guestFooter}>
-        Konto zawodnika niepełnoletniego powinno być
-        powiązane z kontem rodzica lub opiekuna.
-      </Text>
-
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={onOpenSponsors}
-        style={styles.sponsorMenuRow}
-      >
-        <View style={styles.sponsorMenuIconWrap}>
-          <MaterialCommunityIcons name="star-shooting" size={20} color="#D97706" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.sponsorMenuTitle}>Sponsorzy i Partnerzy Klubu</Text>
-          <Text style={styles.sponsorMenuSubtitle}>Poznaj firmy wspierające GKS Strzegowo</Text>
-        </View>
-        <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.textLight} />
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        activeOpacity={0.7}
-        onPress={handleContactClubSponsor}
-        style={styles.becomeSponsorLink}
-      >
-        <MaterialCommunityIcons name="handshake-outline" size={16} color={COLORS.primary} />
-        <Text style={styles.becomeSponsorLinkText}>Chcesz wesprzeć klub? Zostań sponsorem GKS</Text>
-      </TouchableOpacity>
-    </ScrollView>
+      <Image
+        accessibilityIgnoresInvertColors
+        source={require("../assets/logo_gks.png")}
+        style={styles.redirectLogo}
+      />
+      <ActivityIndicator size="large" color={COLORS.primary} />
+    </View>
   );
 }
-
-import { findTeamIdByAge, getAgeFromInput } from "../../constants/teams";
 
 export default function ProfileScreen() {
   const {
@@ -286,6 +144,12 @@ export default function ProfileScreen() {
 
   const [logoutLoading, setLogoutLoading] =
     useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      router.replace("/auth/login");
+    }
+  }, [user]);
 
   const loadProfileDetails = useCallback(
     async (showLoader = true) => {
@@ -396,7 +260,11 @@ export default function ProfileScreen() {
   );
 
   useEffect(() => {
-    void loadProfileDetails();
+    const loadTimer = setTimeout(() => {
+      void loadProfileDetails();
+    }, 0);
+
+    return () => clearTimeout(loadTimer);
   }, [loadProfileDetails]);
 
   const handleRefresh = async () => {
@@ -567,6 +435,10 @@ export default function ProfileScreen() {
     .filter(Boolean)
     .join(" ");
 
+  if (!user) {
+    return <GuestRedirectLoader />;
+  }
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -578,19 +450,6 @@ export default function ProfileScreen() {
         <Text style={styles.loadingText}>
           Wczytywanie profilu…
         </Text>
-      </View>
-    );
-  }
-
-  if (!user) {
-    return (
-      <View style={styles.screen}>
-        <GuestProfile onOpenSponsors={() => setSponsorsModalVisible(true)} />
-        <SponsorsFullModal
-          visible={sponsorsModalVisible}
-          onDismiss={() => setSponsorsModalVisible(false)}
-          sponsors={sponsors}
-        />
       </View>
     );
   }
@@ -1100,6 +959,12 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     color: COLORS.textLight,
     fontSize: 14,
+  },
+
+  redirectLogo: {
+    width: 72,
+    height: 72,
+    resizeMode: "contain",
   },
 
   scrollContent: {

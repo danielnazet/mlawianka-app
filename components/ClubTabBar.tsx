@@ -1,4 +1,4 @@
-import React, { ComponentProps, useEffect, useRef, useState } from "react";
+import React, { ComponentProps, useEffect, useState } from "react";
 import type { Tabs } from "expo-router";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -37,6 +37,11 @@ const TAB_CONFIG: Record<string, TabDefinition> = {
     activeIcon: "calendar",
     inactiveIcon: "calendar-outline",
   },
+  academy: {
+    label: "O akademii",
+    activeIcon: "information-circle",
+    inactiveIcon: "information-circle-outline",
+  },
   chat: {
     label: "Czat",
     activeIcon: "chatbubbles",
@@ -68,7 +73,9 @@ function TabButton({
   onPress,
   onLongPress,
 }: TabButtonProps) {
-  const anim = useRef(new Animated.Value(focused ? 1 : 0)).current;
+  const [anim] = useState(
+    () => new Animated.Value(focused ? 1 : 0),
+  );
 
   useEffect(() => {
     Animated.spring(anim, {
@@ -77,7 +84,7 @@ function TabButton({
       friction: 7,
       tension: 120,
     }).start();
-  }, [focused]);
+  }, [anim, focused]);
 
   const iconScale = anim.interpolate({
     inputRange: [0, 1],
@@ -160,7 +167,7 @@ export function ClubTabBar({
   const insets = useSafeAreaInsets();
 
   const [barWidth, setBarWidth] = useState(0);
-  const indicatorX = useRef(new Animated.Value(0)).current;
+  const [indicatorX] = useState(() => new Animated.Value(0));
 
   const visibleRoutes = state.routes.filter((route) => {
     const config = TAB_CONFIG[route.name];
@@ -176,7 +183,7 @@ export function ClubTabBar({
         if (button === null) {
           return false;
         }
-      } catch (e) {
+      } catch {
         // Ignore errors
       }
     }
@@ -208,7 +215,7 @@ export function ClubTabBar({
       friction: 8,
       tension: 100,
     }).start();
-  }, [activeIndex, itemWidth]);
+  }, [activeIndex, indicatorX, itemWidth]);
 
   const handleLayout = (event: LayoutChangeEvent) => {
     setBarWidth(event.nativeEvent.layout.width);
@@ -290,7 +297,11 @@ export function ClubTabBar({
               return (
                 <TabButton
                   key={route.key}
-                  label={config.label}
+                  label={
+                    typeof options.title === "string"
+                      ? options.title
+                      : config.label
+                  }
                   activeIcon={config.activeIcon}
                   inactiveIcon={config.inactiveIcon}
                   focused={focused}
