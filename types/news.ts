@@ -3,7 +3,6 @@ export interface NewsItem {
 	title: string;
 	content: string;
 	created_at: string;
-	is_first_team: boolean;
 	image_url?: string | null;
 	images?: string[] | null;
 	is_important?: boolean;
