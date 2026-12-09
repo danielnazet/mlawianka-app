@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
 	View,
 	Text,
@@ -94,6 +94,17 @@ export const MOCK_PARTNERS_LIST: Sponsor[] = [
 	},
 ];
 
+export const selectFeaturedSponsor = (sponsors: Sponsor[]): Sponsor => {
+	const activeSponsors = sponsors.filter((sponsor) => sponsor.is_active);
+
+	return (
+		activeSponsors.find((sponsor) => sponsor.category === "main") ||
+		activeSponsors.find((sponsor) => sponsor.category === "strategic") ||
+		activeSponsors[0] ||
+		DEFAULT_FALLBACK_SPONSOR
+	);
+};
+
 /**
  * Hook pobierający listę aktywnych sponsorów
  */
@@ -101,11 +112,13 @@ export function useSponsors() {
 	const [sponsors, setSponsors] = useState<Sponsor[]>([]);
 	const [loading, setLoading] = useState(true);
 
-	const loadSponsors = async () => {
+	const loadSponsors = useCallback(async () => {
 		try {
 			const { data, error } = await supabase
 				.from("sponsors")
-				.select("*")
+				.select(
+					"id, name, category, description, logo_url, website_url, phone, display_order, is_active, created_at"
+				)
 				.eq("is_active", true)
 				.order("display_order", { ascending: true });
 
@@ -121,11 +134,11 @@ export function useSponsors() {
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, []);
 
 	useEffect(() => {
-		loadSponsors();
-	}, []);
+		void Promise.resolve().then(loadSponsors);
+	}, [loadSponsors]);
 
 	return { sponsors, loading, reload: loadSponsors };
 }
@@ -176,11 +189,7 @@ export function MainSponsorTopBar({
 	sponsors: Sponsor[];
 	onOpenModal?: () => void;
 }) {
-	const mainSponsor =
-		sponsors.find((s) => s.category === "main") ||
-		sponsors.find((s) => s.category === "strategic") ||
-		sponsors[0] ||
-		DEFAULT_FALLBACK_SPONSOR;
+	const mainSponsor = selectFeaturedSponsor(sponsors);
 
 	return (
 		<TouchableOpacity
