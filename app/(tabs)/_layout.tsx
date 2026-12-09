@@ -125,13 +125,6 @@ export default function TabLayout() {
 			/>
 
 			<Tabs.Screen
-				name="booking"
-				options={{
-					title: "Grafik Orlika",
-				}}
-			/>
-
-			<Tabs.Screen
 				name="chat"
 				options={{
 					title: "Czat",
