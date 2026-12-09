@@ -593,10 +593,6 @@ export const styles = StyleSheet.create({
 		overflow: "hidden",
 		letterSpacing: 0.4,
 	},
-	badgeSenior: {
-		backgroundColor: "#EFF6FF",
-		color: "#1D4ED8",
-	},
 	badgeImportant: {
 		backgroundColor: "#FEF3C7",
 		color: "#D97706",
@@ -911,13 +907,22 @@ export const styles = StyleSheet.create({
 	},
 
 	// Stylizacja opcji (switches)
-	settingsGroup: {
+	newsEditorOptions: {
 		backgroundColor: COLORS.background,
 		borderRadius: 12,
 		borderWidth: 1,
 		borderColor: COLORS.border,
+		marginTop: 8,
 		marginBottom: 16,
-		overflow: "hidden",
+		padding: 12,
+	},
+	newsEditorOptionsTitle: {
+		fontSize: 12,
+		fontFamily: FONTS.bold,
+		color: COLORS.textLight,
+		letterSpacing: 0.5,
+		textTransform: "uppercase",
+		marginBottom: 12,
 	},
 	settingRow: {
 		flexDirection: "row",

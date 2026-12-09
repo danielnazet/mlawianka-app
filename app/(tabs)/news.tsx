@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
-import { View, FlatList, ActivityIndicator, RefreshControl, Dimensions, ImageBackground, ScrollView, TouchableOpacity, Image, Alert, Animated, Platform, Linking, KeyboardAvoidingView, Modal, Share } from "react-native";
+import { View, FlatList, ActivityIndicator, RefreshControl, Dimensions, ImageBackground, ScrollView, TouchableOpacity, Image, Alert, Animated, Linking, Modal, Share } from "react-native";
 import * as Haptics from "expo-haptics";
 import { styles } from "../../css/news";
-import { Card, Title, Paragraph, Text, Button, Portal, Dialog, FAB, TextInput, Switch } from "react-native-paper";
+import { Card, Title, Paragraph, Text, Button, Portal, Dialog, FAB, TextInput } from "react-native-paper";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { supabase } from "../../lib/supabase";
 import { COLORS } from "../../css/colors";
@@ -13,9 +13,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NewsItem, AnnouncementItem, Team } from "../../types";
 import { SAMPLE_IMAGES } from "../../constants";
-import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
-import { decode } from "base64-arraybuffer";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { LinearGradient } from "expo-linear-gradient";
 import SponsorsSection, {
@@ -26,6 +23,7 @@ import SponsorsSection, {
 	SponsorsFullModal,
 } from "../../components/SponsorsSection";
 import { sendExpoPushNotification } from "../../lib/notifications";
+import NewsEditor from "../../components/news/NewsEditor";
 
 const extractFirstImageUrl = (item: NewsItem): string | null => {
 	if (!item) return null;
@@ -109,16 +107,9 @@ export default function NewsScreen() {
 
 	// Stan dla formularzy dodawania postów
 	const [isAddNewsVisible, setIsAddNewsVisible] = useState(false);
+	const [editedNews, setEditedNews] = useState<NewsItem | null>(null);
 	const [isAddAnnouncementVisible, setIsAddAnnouncementVisible] = useState(false);
-	const [newsTitle, setNewsTitle] = useState("");
-	const [newsContent, setNewsContent] = useState("");
-	const [imageUris, setImageUris] = useState<string[]>([]);
 	const [carouselIndex, setCarouselIndex] = useState(0);
-	const [uploading, setUploading] = useState(false);
-	const [newsIsFirstTeam, setNewsIsFirstTeam] = useState(false);
-	const [newsIsImportant, setNewsIsImportant] = useState(false);
-	const [newsYoutubeUrl, setNewsYoutubeUrl] = useState("");
-	const [editNewsId, setEditNewsId] = useState<number | null>(null);
 	const [reactions, setReactions] = useState<{ [newsId: number]: { [emoji: string]: number } }>({});
 	const [myReactions, setMyReactions] = useState<{ [newsId: number]: string[] }>({});
 	const [announcementTitle, setAnnouncementTitle] = useState("");
@@ -240,114 +231,14 @@ export default function NewsScreen() {
 		}
 	}, [profile]);
 
-	const pickImage = async () => {
-		if (imageUris.length >= 3) {
-			alert("Możesz dodać maksymalnie 3 zdjęcia.");
-			return;
-		}
-		const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-		if (permissionResult.granted === false) {
-			alert("Wymagane jest zezwolenie na dostęp do galerii!");
-			return;
-		}
-
-		const result = await ImagePicker.launchImageLibraryAsync({
-			mediaTypes: ImagePicker.MediaTypeOptions.Images,
-			allowsEditing: false,
-			quality: 0.8,
-			allowsMultipleSelection: true,
-			selectionLimit: 3 - imageUris.length,
-		});
-
-		if (!result.canceled && result.assets.length > 0) {
-			const picked = result.assets.map((a) => a.uri);
-			setImageUris((prev) => [...prev, ...picked].slice(0, 3));
-		}
-	};
-
-	const takePhoto = async () => {
-		if (imageUris.length >= 3) {
-			alert("Możesz dodać maksymalnie 3 zdjęcia.");
-			return;
-		}
-		const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
-		if (permissionResult.granted === false) {
-			alert("Wymagane jest zezwolenie na dostęp do aparatu!");
-			return;
-		}
-
-		const result = await ImagePicker.launchCameraAsync({
-			mediaTypes: ImagePicker.MediaTypeOptions.Images,
-			allowsEditing: false,
-			quality: 0.8,
-		});
-
-		if (!result.canceled && result.assets[0]?.uri) {
-			setImageUris((prev) => [...prev, result.assets[0].uri].slice(0, 3));
-		}
-	};
-
-	const removeImage = (index: number) => {
-		setImageUris((prev) => prev.filter((_, i) => i !== index));
-	};
-
-	const uploadImage = async (uri: string): Promise<string> => {
-		let arrayBuffer: ArrayBuffer;
-
-		if (Platform.OS === "web") {
-			const response = await fetch(uri);
-			const blob = await response.blob();
-			arrayBuffer = await blob.arrayBuffer();
-		} else {
-			const base64 = await FileSystem.readAsStringAsync(uri, {
-				encoding: "base64",
-			});
-			arrayBuffer = decode(base64);
-		}
-
-		const fileExt = uri.split('.').pop() || 'jpg';
-		const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-		const filePath = fileName;
-
-		const { error } = await supabase.storage
-			.from('news-images')
-			.upload(filePath, arrayBuffer, {
-				contentType: `image/${fileExt === 'png' ? 'png' : 'jpeg'}`,
-				upsert: true
-			});
-
-		if (error) throw error;
-
-		const { data: publicUrlData } = supabase.storage
-			.from('news-images')
-			.getPublicUrl(filePath);
-
-		return publicUrlData.publicUrl;
-	};
-
 	const handleStartEdit = (item: NewsItem) => {
-		setEditNewsId(item.id);
-		setNewsTitle(item.title);
-		setNewsContent(item.content);
-		const itemImages = item.images && item.images.length > 0
-			? item.images
-			: (item.image_url ? [item.image_url] : []);
-		setImageUris(itemImages);
-		setNewsIsFirstTeam(item.is_first_team || false);
-		setNewsIsImportant(item.is_important || false);
-		setNewsYoutubeUrl(item.youtube_url || "");
+		setEditedNews(item);
 		setIsAddNewsVisible(true);
 	};
 
-	const handleCancelNewsForm = () => {
-		setEditNewsId(null);
-		setNewsTitle("");
-		setNewsContent("");
-		setImageUris([]);
-		setNewsIsFirstTeam(false);
-		setNewsIsImportant(false);
-		setNewsYoutubeUrl("");
+	const handleCloseNewsEditor = () => {
 		setIsAddNewsVisible(false);
+		setEditedNews(null);
 	};
 
 	const confirmDelete = (id: number) => {
@@ -402,76 +293,6 @@ export default function NewsScreen() {
 			alert("Błąd podczas usuwania aktualności: " + err.message);
 		} finally {
 			setLoading(false);
-		}
-	};
-
-	const handleAddNews = async () => {
-		if (!newsTitle.trim() || !newsContent.trim()) {
-			alert("Tytuł i treść są wymagane");
-			return;
-		}
-
-		try {
-			setUploading(true);
-			const uploadedUrls: string[] = [];
-
-			for (const uri of imageUris) {
-				if (uri && (uri.startsWith("file://") || uri.startsWith("ph://") || uri.startsWith("content://") || uri.startsWith("blob:"))) {
-					const url = await uploadImage(uri);
-					uploadedUrls.push(url);
-				} else {
-					uploadedUrls.push(uri);
-				}
-			}
-
-			const primaryUrl = uploadedUrls[0] || null;
-
-			if (editNewsId !== null) {
-				const { error } = await supabase
-					.from("news")
-					.update({
-						title: newsTitle.trim(),
-						content: newsContent.trim(),
-						image_url: primaryUrl,
-						images: uploadedUrls,
-						is_first_team: newsIsFirstTeam,
-						is_important: newsIsImportant,
-						youtube_url: newsYoutubeUrl.trim() || null,
-					})
-					.eq("id", editNewsId);
-
-				if (error) throw error;
-			} else {
-				const { error } = await supabase.from("news").insert([
-					{
-						title: newsTitle.trim(),
-						content: newsContent.trim(),
-						image_url: primaryUrl,
-						images: uploadedUrls,
-						is_first_team: newsIsFirstTeam,
-						is_important: newsIsImportant,
-						youtube_url: newsYoutubeUrl.trim() || null,
-					},
-				]);
-
-				if (error) throw error;
-
-				// Wysyłamy powiadomienie Push do urządzeń użytkowników
-				void sendExpoPushNotification({
-					title: newsIsImportant ? `🔥 ${newsTitle.trim()}` : `⚽ ${newsTitle.trim()}`,
-					body: newsContent.trim().slice(0, 140) + (newsContent.length > 140 ? "..." : ""),
-					data: { screen: "/news", tab: "news" },
-					isImportant: newsIsImportant,
-				});
-			}
-
-			handleCancelNewsForm();
-			fetchData();
-		} catch (err: any) {
-			console.error("Error saving news:", err);
-			alert("Błąd podczas zapisywania aktualności: " + err.message);
-		} finally {
-			setUploading(false);
 		}
 	};
 
@@ -626,13 +447,7 @@ export default function NewsScreen() {
 			const nameA = a.name.toLowerCase();
 			const nameB = b.name.toLowerCase();
 
-			// 1. Pierwszy Zespół / Seniorzy zawsze na samej górze
-			const isSeniorA = nameA.includes("senior") || nameA.includes("pierwszy") || nameA.includes("i zespół");
-			const isSeniorB = nameB.includes("senior") || nameB.includes("pierwszy") || nameB.includes("i zespół");
-			if (isSeniorA && !isSeniorB) return -1;
-			if (!isSeniorA && isSeniorB) return 1;
-
-			// 2. Wyciąganie wieku z roczników U-XX (np. U-19 przed U-15 przed U-10 -> starszaki przed najmłodszymi)
+			// Starsze roczniki akademii przed młodszymi grupami.
 			const matchA = nameA.match(/u-?(\d+)/i);
 			const matchB = nameB.match(/u-?(\d+)/i);
 
@@ -744,7 +559,7 @@ export default function NewsScreen() {
 							<View style={styles.featuredBadgesRow}>
 								<View style={styles.featuredBadge}>
 									<Text style={styles.featuredBadgeText}>
-										{item.is_important ? "🔥 NAJWAŻNIEJSZE" : item.is_first_team ? "⚽ I ZESPÓŁ" : "📢 AKTUALNOŚCI"}
+										{item.is_important ? "🔥 NAJWAŻNIEJSZE" : "📢 AKTUALNOŚCI"}
 									</Text>
 								</View>
 								{item.youtube_url && (
@@ -819,12 +634,10 @@ export default function NewsScreen() {
 										styles.smallNewsBadge,
 										item.is_important
 											? styles.badgeImportant
-											: item.is_first_team
-											? styles.badgeSenior
 											: styles.badgeDefault,
 									]}
 								>
-									{item.is_important ? "WAŻNE" : item.is_first_team ? "I ZESPÓŁ" : "KLUB"}
+									{item.is_important ? "WAŻNE" : "KLUB"}
 								</Text>
 								{totalReactions > 0 && (
 									<View style={styles.smallReactionsPill}>
@@ -1479,7 +1292,7 @@ export default function NewsScreen() {
 										<View style={styles.articleMetaTopRow}>
 											<View style={styles.articleBadge}>
 												<Text style={styles.articleBadgeText}>
-													{selectedNews.is_important ? "🔥 WAŻNE" : selectedNews.is_first_team ? "⚽ I ZESPÓŁ" : "📢 KLUB"}
+													{selectedNews.is_important ? "🔥 WAŻNE" : "📢 KLUB"}
 												</Text>
 											</View>
 											<Text style={styles.articleReadTimeText}>⏱️ {readTime} czytania</Text>
@@ -1593,144 +1406,15 @@ export default function NewsScreen() {
 				})()}
 			</Modal>
 
-			{/* Modal dodawania/edycji aktualności */}
-			<Portal>
-				<Dialog
-					visible={isAddNewsVisible}
-					onDismiss={handleCancelNewsForm}
-					style={styles.dialogContainer}
-				>
-					<Dialog.Title style={styles.dialogTitle}>
-						{editNewsId !== null ? "Edytuj aktualność" : "Dodaj nową aktualność"}
-					</Dialog.Title>
-					<Dialog.Content style={styles.dialogContent}>
-						<ScrollView
-							style={styles.dialogScrollForm}
-							showsVerticalScrollIndicator={true}
-							keyboardShouldPersistTaps="handled"
-						>
-								<TextInput
-									label="Tytuł aktualności"
-									value={newsTitle}
-									onChangeText={setNewsTitle}
-									mode="outlined"
-									style={styles.formInput}
-									outlineColor={COLORS.border}
-									activeOutlineColor={COLORS.primary}
-									textColor={COLORS.textDark}
-									left={<TextInput.Icon icon="format-title" color={COLORS.primary} />}
-								/>
-								<TextInput
-									label="Link do YouTube (skrót / transmisja meczu)"
-									value={newsYoutubeUrl}
-									onChangeText={setNewsYoutubeUrl}
-									mode="outlined"
-									style={styles.formInput}
-									outlineColor={COLORS.border}
-									activeOutlineColor="#FF0000"
-									textColor={COLORS.textDark}
-									placeholder="https://www.youtube.com/watch?v=..."
-									left={<TextInput.Icon icon="youtube" color="#FF0000" />}
-								/>
-								{renderEmojiSelector((emoji) => setNewsContent((prev) => prev + emoji))}
-								<TextInput
-									label="Treść aktualności"
-									value={newsContent}
-									onChangeText={setNewsContent}
-									mode="outlined"
-									multiline
-									numberOfLines={5}
-									style={styles.formInput}
-									outlineColor={COLORS.border}
-									activeOutlineColor={COLORS.primary}
-									textColor={COLORS.textDark}
-									left={<TextInput.Icon icon="text-subject" color={COLORS.primary} />}
-								/>
-							<Text style={styles.settingLabel}>Zdjęcia (maksymalnie 3):</Text>
-							{imageUris.length > 0 && (
-								<ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.multiImageRow}>
-									{imageUris.map((uri, idx) => (
-										<View key={idx} style={styles.multiImageThumbWrapper}>
-											<Image source={{ uri }} style={styles.multiImageThumb} />
-											<TouchableOpacity style={styles.multiImageRemoveBadge} onPress={() => removeImage(idx)}>
-												<Text style={styles.multiImageBadgeText}>✕</Text>
-											</TouchableOpacity>
-										</View>
-									))}
-								</ScrollView>
-							)}
-							{imageUris.length < 3 && (
-								<View style={styles.uploadZone}>
-									<Text style={styles.uploadZoneTitle}>Dodaj zdjęcie do aktualności ({imageUris.length}/3)</Text>
-									<Text style={styles.uploadZoneSubtitle}>Sugerowane wymiary 3:2 (JPG, PNG)</Text>
-									<View style={styles.uploadZoneButtons}>
-										<TouchableOpacity style={styles.uploadZoneBtn} onPress={takePhoto}>
-											<MaterialIcons name="photo-camera" size={20} color={COLORS.primary} />
-											<Text style={styles.uploadZoneBtnText}>Aparat</Text>
-										</TouchableOpacity>
-										<TouchableOpacity style={styles.uploadZoneBtn} onPress={pickImage}>
-											<MaterialIcons name="photo-library" size={20} color={COLORS.primary} />
-											<Text style={styles.uploadZoneBtnText}>Galeria</Text>
-										</TouchableOpacity>
-									</View>
-								</View>
-							)}
-							{uploading && (
-								<View style={styles.uploadingContainer}>
-									<ActivityIndicator size="small" color={COLORS.primary} />
-									<Text style={styles.uploadingText}>Wgrywanie zdjęcia na serwer...</Text>
-								</View>
-							)}
-							<View style={styles.settingsGroup}>
-								<View style={styles.settingRow}>
-									<View style={styles.settingTextContainer}>
-										<Text style={styles.settingLabel}>Główna drużyna (I Zespół)</Text>
-										<Text style={styles.settingDescription}>Wyświetlaj oznaczenie o seniorach</Text>
-									</View>
-									<Switch
-										value={newsIsFirstTeam}
-										onValueChange={setNewsIsFirstTeam}
-										color={COLORS.primary}
-									/>
-								</View>
-
-								<View style={[styles.settingRow, { borderTopWidth: 1, borderColor: COLORS.border }]}>
-									<View style={styles.settingTextContainer}>
-										<Text style={styles.settingLabel}>Wiadomość najważniejsza</Text>
-										<Text style={styles.settingDescription}>Przypnij ten news na samej górze</Text>
-									</View>
-									<Switch
-										value={newsIsImportant}
-										onValueChange={setNewsIsImportant}
-										color={COLORS.primary}
-									/>
-								</View>
-							</View>
-						</ScrollView>
-					</Dialog.Content>
-					<Dialog.Actions style={styles.formActionsRow}>
-						<Button
-							mode="outlined"
-							onPress={handleCancelNewsForm}
-							style={styles.cancelBtn}
-							textColor={COLORS.textLight}
-							disabled={uploading}
-							labelStyle={{ fontFamily: FONTS.bold }}
-						>
-							Anuluj
-						</Button>
-						<Button
-							mode="contained"
-							onPress={handleAddNews}
-							style={styles.submitBtn}
-							labelStyle={{ fontFamily: FONTS.bold, color: COLORS.white }}
-							disabled={uploading}
-						>
-							{uploading ? "Zapisywanie..." : editNewsId !== null ? "Zapisz" : "Opublikuj"}
-						</Button>
-					</Dialog.Actions>
-				</Dialog>
-			</Portal>
+			<NewsEditor
+				visible={isAddNewsVisible}
+				newsItem={editedNews}
+				onDismiss={handleCloseNewsEditor}
+				onSaved={() => {
+					handleCloseNewsEditor();
+					fetchData();
+				}}
+			/>
 
 			{/* Modal dodawania ogłoszeń */}
 			<Portal>
@@ -1923,6 +1607,7 @@ export default function NewsScreen() {
 					color={COLORS.white}
 					onPress={() => {
 						if (activeTab === "news") {
+							setEditedNews(null);
 							setIsAddNewsVisible(true);
 						} else {
 							// Jeśli coach, przypisz automatycznie jego pierwszy prowadzony team_id

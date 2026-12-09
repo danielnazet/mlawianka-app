@@ -257,8 +257,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 				const newPost = payload.new as any;
 				const title = newPost.is_important
 					? "🔥 Ważna Wiadomość!"
-					: newPost.is_first_team
-					? "⚽ I Zespół Seniorów"
 					: "📢 GKS Strzegowo - Aktualności";
 				showLocalToast(
 					title,
