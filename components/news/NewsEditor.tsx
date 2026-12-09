@@ -8,7 +8,7 @@ import {
 	TouchableOpacity,
 	View,
 } from "react-native";
-import { Button, Dialog, Portal, Switch, Text, TextInput } from "react-native-paper";
+import { Button, Dialog, Portal, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
@@ -59,6 +59,7 @@ function NewsEditorDialog({
 				: []
 	);
 	const [isImportant, setIsImportant] = useState(newsItem?.is_important || false);
+	const [isPublic, setIsPublic] = useState(newsItem?.is_public ?? false);
 	const [youtubeUrl, setYoutubeUrl] = useState(newsItem?.youtube_url || "");
 	const [saving, setSaving] = useState(false);
 
@@ -167,6 +168,7 @@ function NewsEditorDialog({
 				image_url: uploadedUrls[0] || null,
 				images: uploadedUrls,
 				is_important: isImportant,
+				is_public: isPublic,
 				youtube_url: youtubeUrl.trim() || null,
 			};
 
@@ -305,6 +307,21 @@ function NewsEditorDialog({
 
 						<View style={styles.newsEditorOptions}>
 							<Text style={styles.newsEditorOptionsTitle}>Opcje dodatkowe</Text>
+							<View style={styles.visibilitySetting}>
+								<Text style={styles.settingLabel}>Widoczność aktualności</Text>
+								<Text style={styles.settingDescription}>
+									Publiczny wpis mogą czytać także osoby niezalogowane. Domyślnie aktualność jest widoczna tylko dla akademii.
+								</Text>
+								<SegmentedButtons
+									value={isPublic ? "public" : "academy"}
+									onValueChange={(value) => setIsPublic(value === "public")}
+									buttons={[
+										{ value: "academy", label: "Tylko dla akademii", icon: "shield-lock-outline" },
+										{ value: "public", label: "Publiczny", icon: "earth" },
+									]}
+									style={styles.visibilityButtons}
+								/>
+							</View>
 							<TextInput
 								label="Link do YouTube (opcjonalnie)"
 								value={youtubeUrl}

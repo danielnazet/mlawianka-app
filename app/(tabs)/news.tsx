@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { View, FlatList, ActivityIndicator, RefreshControl, Dimensions, ImageBackground, ScrollView, TouchableOpacity, Image, Alert, Animated, Linking, Modal, Share } from "react-native";
 import * as Haptics from "expo-haptics";
 import { styles } from "../../css/news";
@@ -15,7 +15,7 @@ import { NewsItem, AnnouncementItem, Team } from "../../types";
 import { SAMPLE_IMAGES } from "../../constants";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { LinearGradient } from "expo-linear-gradient";
-import SponsorsSection, {
+import {
 	useSponsors,
 	MainSponsorTopBar,
 	InFeedSponsorCard,
@@ -44,7 +44,7 @@ const extractFirstImageUrl = (item: NewsItem): string | null => {
 					} else if (typeof parsed === "string") {
 						candidate = parsed;
 					}
-				} catch (e) {
+				} catch {
 					candidate = strImages;
 				}
 			}
@@ -122,12 +122,18 @@ export default function NewsScreen() {
 
 	// Animowany suwak górnych zakładek (na wzór ClubTabBar)
 	const [tabBarWidth, setTabBarWidth] = useState(0);
-	const tabIndicatorX = useRef(new Animated.Value(0)).current;
+	const [tabIndicatorX] = useState(() => new Animated.Value(0));
+	const visibleActiveTab = user ? activeTab : "news";
+	const visibleNews = user ? news : news.filter((item) => item.is_public);
 
 	const tabs = [
 		{ id: "news", label: "News", icon: "newspaper-variant-outline", activeIcon: "newspaper-variant" },
-		...(user ? [{ id: "announcements", label: "Ogłoszenia", icon: "bullhorn-outline", activeIcon: "bullhorn" }] : []),
-		{ id: "table", label: "Tabela", icon: "trophy-outline", activeIcon: "trophy" },
+		...(user
+			? [
+				{ id: "announcements", label: "Ogłoszenia", icon: "bullhorn-outline", activeIcon: "bullhorn" },
+				{ id: "table", label: "Tabela", icon: "trophy-outline", activeIcon: "trophy" },
+			]
+			: []),
 	];
 
 	const activeTabIndex = Math.max(
@@ -145,7 +151,7 @@ export default function NewsScreen() {
 			friction: 8,
 			tension: 100,
 		}).start();
-	}, [activeTabIndex, tabItemWidth]);
+	}, [activeTabIndex, tabIndicatorX, tabItemWidth]);
 
 	const handleTabChange = (newTab: string) => {
 		if (newTab === activeTab) return;
@@ -190,13 +196,6 @@ export default function NewsScreen() {
 	const navigation = useNavigation();
 
 	useEffect(() => {
-		if (!user) {
-			setActiveTab("news");
-			tabIndicatorX.setValue(0);
-		}
-	}, [user]);
-
-	useEffect(() => {
 		// Animacja za każdym razem gdy ekran zyskuje focus (np. zmiana dolnej zakładki)
 		const unsubscribe = navigation.addListener("focus", () => {
 			if (!user) {
@@ -219,7 +218,7 @@ export default function NewsScreen() {
 			]).start();
 		});
 		return unsubscribe;
-	}, [navigation, user]);
+	}, [fadeAnim, navigation, slideAnim, tabIndicatorX, user]);
 
 	useEffect(() => {
 		if (profile?.role === "admin") {
@@ -367,26 +366,32 @@ export default function NewsScreen() {
 			setLoading(true);
 
 			// 1. Pobierz aktualności (najważniejsze pierwsze, potem według daty)
-			const { data: newsData, error: newsError } = await supabase
+			let newsQuery = supabase
 				.from("news")
-				.select("*")
+				.select("*");
+
+			if (!user) {
+				newsQuery = newsQuery.eq("is_public", true);
+			}
+
+			const { data: newsData, error: newsError } = await newsQuery
 				.order("is_important", { ascending: false, nullsFirst: false })
 				.order("created_at", { ascending: false });
 
 			if (newsError) throw newsError;
 			setNews(newsData || []);
 
-			// 2. Pobierz zespoły (do wysyłki komunikatów do grup)
-			const { data: teamsData, error: teamsError } = await supabase
-				.from("teams")
-				.select("id, name, coach_id")
-				.eq("is_active", true);
-
-			if (teamsError) throw teamsError;
-			setTeams(teamsData || []);
-
-			// 3. Pobierz ogłoszenia (tylko dla zalogowanych)
 			if (user) {
+				// 2. Pobierz zespoły (do wysyłki komunikatów do grup)
+				const { data: teamsData, error: teamsError } = await supabase
+					.from("teams")
+					.select("id, name, coach_id")
+					.eq("is_active", true);
+
+				if (teamsError) throw teamsError;
+				setTeams(teamsData || []);
+
+				// 3. Pobierz ogłoszenia (tylko dla zalogowanych)
 				let query = supabase
 					.from("announcements")
 					.select("*, sender:profiles!announcements_sender_id_fkey(first_name, last_name, role)");
@@ -403,29 +408,36 @@ export default function NewsScreen() {
 				const { data: annData, error: annError } = await query.order("created_at", { ascending: false });
 				if (annError) throw annError;
 				setAnnouncements(annData || []);
-			}
 
-			// 4. Pobierz reakcje kibiców z Supabase
-			const { data: reactionsData } = await supabase
-				.from("news_reactions")
-				.select("news_id, emoji, user_id");
+				// 4. Pobierz reakcje kibiców z Supabase
+				const { data: reactionsData, error: reactionsError } = await supabase
+					.from("news_reactions")
+					.select("news_id, emoji, user_id");
 
-			if (reactionsData) {
-				const map: { [newsId: number]: { [emoji: string]: number } } = {};
-				const myMap: { [newsId: number]: string[] } = {};
+				if (reactionsError) throw reactionsError;
 
-				reactionsData.forEach((r) => {
-					if (!map[r.news_id]) map[r.news_id] = {};
-					map[r.news_id][r.emoji] = (map[r.news_id][r.emoji] || 0) + 1;
+				if (reactionsData) {
+					const map: { [newsId: number]: { [emoji: string]: number } } = {};
+					const myMap: { [newsId: number]: string[] } = {};
 
-					if (user && r.user_id === user.id) {
-						if (!myMap[r.news_id]) myMap[r.news_id] = [];
-						myMap[r.news_id].push(r.emoji);
-					}
-				});
+					reactionsData.forEach((r) => {
+						if (!map[r.news_id]) map[r.news_id] = {};
+						map[r.news_id][r.emoji] = (map[r.news_id][r.emoji] || 0) + 1;
 
-				setReactions(map);
-				setMyReactions(myMap);
+						if (r.user_id === user.id) {
+							if (!myMap[r.news_id]) myMap[r.news_id] = [];
+							myMap[r.news_id].push(r.emoji);
+						}
+					});
+
+					setReactions(map);
+					setMyReactions(myMap);
+				}
+			} else {
+				setTeams([]);
+				setAnnouncements([]);
+				setReactions({});
+				setMyReactions({});
 			}
 		} catch (error) {
 			console.error("Error fetching news/announcements data:", error);
@@ -436,9 +448,6 @@ export default function NewsScreen() {
 	};
 
 	useEffect(() => {
-		if (!user) {
-			setActiveTab("news");
-		}
 		fetchData();
 	}, [user, profile]);
 
@@ -514,7 +523,7 @@ export default function NewsScreen() {
 		const totalReactions = Object.values(itemReactions).reduce((sum, val) => sum + val, 0);
 		const readTime = getReadTime(item.content);
 
-		const renderRightActions = (isFeatured: boolean) => (progress: any, dragX: any) => {
+		const renderRightActions = (isFeatured: boolean) => function NewsSwipeActions() {
 			return (
 				<View style={isFeatured ? styles.swipeActionsContainerFeatured : styles.swipeActionsContainerSmall}>
 					<TouchableOpacity
@@ -568,7 +577,7 @@ export default function NewsScreen() {
 										<Text style={styles.featuredVideoBadgeText}>WIDEO</Text>
 									</View>
 								)}
-								{totalReactions > 0 && (
+								{user && totalReactions > 0 && (
 									<View style={styles.featuredReactionsBadge}>
 										<MaterialCommunityIcons name="heart" size={12} color="#EF4444" />
 										<Text style={styles.featuredReactionsText}>{totalReactions}</Text>
@@ -639,7 +648,7 @@ export default function NewsScreen() {
 								>
 									{item.is_important ? "WAŻNE" : "KLUB"}
 								</Text>
-								{totalReactions > 0 && (
+								{user && totalReactions > 0 && (
 									<View style={styles.smallReactionsPill}>
 										<MaterialCommunityIcons name="heart" size={10} color="#EF4444" />
 										<Text style={styles.smallReactionsPillText}>{totalReactions}</Text>
@@ -925,7 +934,7 @@ export default function NewsScreen() {
 						)}
 
 						{tabs.map((tab) => {
-							const isActive = activeTab === tab.id;
+							const isActive = visibleActiveTab === tab.id;
 							return (
 								<TouchableOpacity
 									key={tab.id}
@@ -1003,9 +1012,9 @@ export default function NewsScreen() {
 			/>
 
 			<Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-				{activeTab === "news" ? (
+				{visibleActiveTab === "news" ? (
 					<FlatList
-						data={showAllNews ? news : news.slice(0, INITIAL_NEWS_LIMIT)}
+						data={showAllNews ? visibleNews : visibleNews.slice(0, INITIAL_NEWS_LIMIT)}
 						renderItem={({ item, index }) => renderNewsItem({ item, index })}
 						keyExtractor={(item) => item.id.toString()}
 						contentContainerStyle={styles.list}
@@ -1016,9 +1025,40 @@ export default function NewsScreen() {
 								colors={[COLORS.primary]}
 							/>
 						}
+						ListHeaderComponent={
+							!user ? (
+								<View style={styles.guestNewsCtaCard}>
+									<View style={styles.guestNewsCtaIcon}>
+										<MaterialCommunityIcons name="account-group-outline" size={26} color={COLORS.primary} />
+									</View>
+									<Text style={styles.guestNewsCtaTitle}>Więcej aktualności z życia akademii</Text>
+									<Text style={styles.guestNewsCtaText}>
+										Zaloguj się lub zarejestruj, aby zobaczyć aktualności akademii.
+									</Text>
+									<View style={styles.guestNewsCtaActions}>
+										<TouchableOpacity
+											activeOpacity={0.8}
+											style={styles.guestNewsLoginBtn}
+											onPress={() => router.push("/auth/login")}
+										>
+											<MaterialCommunityIcons name="login" size={16} color={COLORS.white} />
+											<Text style={styles.guestNewsLoginBtnText}>Zaloguj się</Text>
+										</TouchableOpacity>
+										<TouchableOpacity
+											activeOpacity={0.8}
+											style={styles.guestNewsRegisterBtn}
+											onPress={() => router.push("/auth/register")}
+										>
+											<MaterialCommunityIcons name="account-plus-outline" size={16} color={COLORS.primary} />
+											<Text style={styles.guestNewsRegisterBtnText}>Zarejestruj się</Text>
+										</TouchableOpacity>
+									</View>
+								</View>
+							) : undefined
+						}
 						ListFooterComponent={
 							<View style={{ paddingTop: 4, paddingBottom: 16 }}>
-								{news.length > INITIAL_NEWS_LIMIT && (
+								{visibleNews.length > INITIAL_NEWS_LIMIT && (
 									<TouchableOpacity
 										activeOpacity={0.8}
 										style={styles.showMoreBtn}
@@ -1027,7 +1067,7 @@ export default function NewsScreen() {
 										<Text style={styles.showMoreBtnText}>
 											{showAllNews
 												? "Zwiń do najnowszych"
-												: `Czytaj starsze aktualności (+${news.length - INITIAL_NEWS_LIMIT})`}
+												: `Czytaj starsze aktualności (+${visibleNews.length - INITIAL_NEWS_LIMIT})`}
 										</Text>
 										<MaterialCommunityIcons
 											name={showAllNews ? "chevron-up" : "chevron-down"}
@@ -1129,7 +1169,7 @@ export default function NewsScreen() {
 
 			{/* Nowoczesny czytnik aktualności Slide-Up Sheet */}
 			<Modal
-				visible={!!selectedNews}
+				visible={!!selectedNews && (!!user || selectedNews.is_public)}
 				animationType="slide"
 				transparent={true}
 				statusBarTranslucent={true}
@@ -1153,7 +1193,7 @@ export default function NewsScreen() {
 
 						try {
 							Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-						} catch (_) {}
+						} catch {}
 
 						const userReacted = (myReactions[selectedNews.id] || []).includes(emoji);
 
@@ -1338,56 +1378,58 @@ export default function NewsScreen() {
 										<Text style={styles.articleBodyText}>{selectedNews.content}</Text>
 
 										{/* Sekcja Reakcji Kibiców */}
-										<View style={styles.articleReactionsCard}>
-											<View style={{ marginBottom: 12 }}>
-												<Text style={styles.articleReactionsHeader}>Reakcje społeczności</Text>
-												<Text style={styles.articleReactionsSubtitle}>Zostaw reakcję i wesprzyj drużynę!</Text>
-											</View>
-											<View style={styles.articleReactionsRow}>
-												{[
-													{ emoji: "⚽", label: "Gol" },
-													{ emoji: "🔥", label: "Ogień" },
-													{ emoji: "💪", label: "Walka" },
-													{ emoji: "👍", label: "Super" },
-													{ emoji: "❤️", label: "Klub" },
-												].map(({ emoji, label }) => {
-													const count = (reactions[selectedNews.id] && reactions[selectedNews.id][emoji]) || 0;
-													const isMyReaction = (myReactions[selectedNews.id] || []).includes(emoji);
-													return (
-														<TouchableOpacity
-															key={emoji}
-															activeOpacity={0.75}
-															style={[
-																styles.articleReactionBtn,
-																isMyReaction && styles.articleReactionBtnActive,
-															]}
-															onPress={() => handleToggleReaction(emoji)}
-														>
-															<Text style={styles.articleReactionEmoji}>{emoji}</Text>
-															<Text style={[
-																styles.articleReactionLabel,
-																isMyReaction && styles.articleReactionLabelActive,
-															]}>
-																{label}
-															</Text>
-															{count > 0 && (
-																<View style={[
-																	styles.articleReactionCountBadge,
-																	isMyReaction && styles.articleReactionCountBadgeActive,
+										{user && (
+											<View style={styles.articleReactionsCard}>
+												<View style={{ marginBottom: 12 }}>
+													<Text style={styles.articleReactionsHeader}>Reakcje społeczności</Text>
+													<Text style={styles.articleReactionsSubtitle}>Zostaw reakcję i wesprzyj drużynę!</Text>
+												</View>
+												<View style={styles.articleReactionsRow}>
+													{[
+														{ emoji: "⚽", label: "Gol" },
+														{ emoji: "🔥", label: "Ogień" },
+														{ emoji: "💪", label: "Walka" },
+														{ emoji: "👍", label: "Super" },
+														{ emoji: "❤️", label: "Klub" },
+													].map(({ emoji, label }) => {
+														const count = (reactions[selectedNews.id] && reactions[selectedNews.id][emoji]) || 0;
+														const isMyReaction = (myReactions[selectedNews.id] || []).includes(emoji);
+														return (
+															<TouchableOpacity
+																key={emoji}
+																activeOpacity={0.75}
+																style={[
+																	styles.articleReactionBtn,
+																	isMyReaction && styles.articleReactionBtnActive,
+																]}
+																onPress={() => handleToggleReaction(emoji)}
+															>
+																<Text style={styles.articleReactionEmoji}>{emoji}</Text>
+																<Text style={[
+																	styles.articleReactionLabel,
+																	isMyReaction && styles.articleReactionLabelActive,
 																]}>
-																	<Text style={[
-																		styles.articleReactionCountText,
-																		isMyReaction && styles.articleReactionCountTextActive,
+																	{label}
+																</Text>
+																{count > 0 && (
+																	<View style={[
+																		styles.articleReactionCountBadge,
+																		isMyReaction && styles.articleReactionCountBadgeActive,
 																	]}>
-																		{count}
-																	</Text>
-																</View>
-															)}
-														</TouchableOpacity>
-													);
-												})}
+																		<Text style={[
+																			styles.articleReactionCountText,
+																			isMyReaction && styles.articleReactionCountTextActive,
+																		]}>
+																			{count}
+																		</Text>
+																	</View>
+																)}
+															</TouchableOpacity>
+														);
+													})}
+												</View>
 											</View>
-										</View>
+										)}
 
 										{/* Przycisk Udostępnij */}
 										<TouchableOpacity
