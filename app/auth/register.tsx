@@ -1,5 +1,4 @@
 import React, {
-  ComponentProps,
   useEffect,
   useMemo,
   useState,
@@ -37,11 +36,6 @@ import {
   findTeamIdByBirthYear,
   parseBirthYear,
 } from "../../constants";
-type RegistrationRole = "player" | "parent" | "fan";
-
-type MaterialIconName = ComponentProps<
-  typeof MaterialIcons
->["name"];
 
 interface Team {
   id: number;
@@ -54,20 +48,10 @@ interface RegisterForm {
   email: string;
   password: string;
   confirmPassword: string;
-  birthYear: string;
   childFirstName: string;
   childLastName: string;
   childBirthYear: string;
 }
-
-type RoleOptionProps = {
-  value: RegistrationRole;
-  selected: boolean;
-  icon: MaterialIconName;
-  title: string;
-  description: string;
-  onPress: (role: RegistrationRole) => void;
-};
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -77,7 +61,6 @@ const INITIAL_FORM: RegisterForm = {
   email: "",
   password: "",
   confirmPassword: "",
-  birthYear: "",
   childFirstName: "",
   childLastName: "",
   childBirthYear: "",
@@ -117,77 +100,8 @@ function translateRegisterError(message: string) {
   return "Nie udało się utworzyć konta. Spróbuj ponownie.";
 }
 
-function RoleOption({
-  value,
-  selected,
-  icon,
-  title,
-  description,
-  onPress,
-}: RoleOptionProps) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      onPress={() => onPress(value)}
-      style={[
-        styles.roleOption,
-        selected && styles.selectedRoleOption,
-      ]}
-    >
-      <View
-        style={[
-          styles.roleIcon,
-          selected && styles.selectedRoleIcon,
-        ]}
-      >
-        <MaterialIcons
-          name={icon}
-          size={24}
-          color={
-            selected
-              ? COLORS.white
-              : COLORS.primary
-          }
-        />
-      </View>
-
-      <Text
-        style={[
-          styles.roleTitle,
-          selected && styles.selectedRoleTitle,
-        ]}
-      >
-        {title}
-      </Text>
-
-      <Text style={styles.roleDescription}>
-        {description}
-      </Text>
-
-      <View
-        style={[
-          styles.roleCheck,
-          selected && styles.selectedRoleCheck,
-        ]}
-      >
-        {selected && (
-          <MaterialIcons
-            name="check"
-            size={14}
-            color={COLORS.white}
-          />
-        )}
-      </View>
-    </Pressable>
-  );
-}
-
 export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
-
-  const [role, setRole] =
-    useState<RegistrationRole>("parent");
 
   const [formData, setFormData] =
     useState<RegisterForm>(INITIAL_FORM);
@@ -256,19 +170,12 @@ export default function RegisterScreen() {
   }, []);
 
   const validBirthYear = useMemo(() => {
-    const birthYearValue =
-      role === "player"
-        ? formData.birthYear
-        : formData.childBirthYear;
-
     return parseBirthYear(
-      birthYearValue,
-      role === "player" ? 4 : 3,
-      role === "player" ? 100 : 18,
+      formData.childBirthYear,
+      3,
+      18,
     );
   }, [
-    role,
-    formData.birthYear,
     formData.childBirthYear,
   ]);
 
@@ -303,13 +210,6 @@ export default function RegisterScreen() {
     if (error) {
       setError("");
     }
-  };
-
-  const changeRole = (
-    selectedRole: RegistrationRole,
-  ) => {
-    setRole(selectedRole);
-    setError("");
   };
 
   const handleBack = () => {
@@ -354,35 +254,21 @@ export default function RegisterScreen() {
       return "Podane hasła nie są takie same.";
     }
 
-    if (role === "player") {
-      const playerBirthYear = parseBirthYear(
-        formData.birthYear,
-        4,
-        100,
-      );
-
-      if (playerBirthYear === null) {
-        return "Podaj prawidłowy rok urodzenia zawodnika.";
-      }
+    if (
+      formData.childFirstName.trim().length < 2 ||
+      formData.childLastName.trim().length < 2
+    ) {
+      return "Podaj imię i nazwisko dziecka.";
     }
 
-    if (role === "parent") {
-      if (
-        formData.childFirstName.trim().length < 2 ||
-        formData.childLastName.trim().length < 2
-      ) {
-        return "Podaj imię i nazwisko dziecka.";
-      }
+    const childBirthYear = parseBirthYear(
+      formData.childBirthYear,
+      3,
+      18,
+    );
 
-      const childBirthYear = parseBirthYear(
-        formData.childBirthYear,
-        3,
-        18,
-      );
-
-      if (childBirthYear === null) {
-        return "Podaj prawidłowy rok urodzenia dziecka.";
-      }
+    if (childBirthYear === null) {
+      return "Podaj prawidłowy rok urodzenia dziecka.";
     }
 
     if (!acceptedPrivacy) {
@@ -422,33 +308,21 @@ export default function RegisterScreen() {
         last_name:
           formData.lastName.trim(),
 
-        role,
-
-        team_id: suggestedTeamId,
-
+        role: "parent",
         privacy_accepted: true,
       };
 
-      if (role === "player") {
-        metadata.birth_year = Number.parseInt(
-          formData.birthYear,
+      metadata.child_first_name =
+        formData.childFirstName.trim();
+
+      metadata.child_last_name =
+        formData.childLastName.trim();
+
+      metadata.child_birth_year =
+        Number.parseInt(
+          formData.childBirthYear,
           10,
         );
-      }
-
-      if (role === "parent") {
-        metadata.child_first_name =
-          formData.childFirstName.trim();
-
-        metadata.child_last_name =
-          formData.childLastName.trim();
-
-        metadata.child_birth_year =
-          Number.parseInt(
-            formData.childBirthYear,
-            10,
-          );
-      }
 
       const {
         data,
@@ -650,49 +524,14 @@ export default function RegisterScreen() {
           {/* Karta rejestracji */}
           <View style={styles.registerCard}>
             <Text style={styles.cardTitle}>
-              Utwórz konto
+              Utwórz konto rodzica
             </Text>
 
             <Text style={styles.cardDescription}>
-              Podaj swoje dane i wybierz sposób,
-              w jaki korzystasz z aplikacji.
+              Podaj swoje dane oraz dane pierwszego
+              dziecka, aby powiązać je z Twoim
+              kontem i rozpoznać właściwą grupę.
             </Text>
-
-            <Text style={styles.sectionLabel}>
-              Kim jesteś?
-            </Text>
-
-            <View
-              accessibilityRole="radiogroup"
-              style={styles.roleOptions}
-            >
-              <RoleOption
-                value="parent"
-                selected={role === "parent"}
-                icon="family-restroom"
-                title="Rodzic"
-                description="Konto opiekuna zawodnika"
-                onPress={changeRole}
-              />
-
-              <RoleOption
-                value="player"
-                selected={role === "player"}
-                icon="sports-soccer"
-                title="Zawodnik"
-                description="Konto zawodnika klubu"
-                onPress={changeRole}
-              />
-
-              <RoleOption
-                value="fan"
-                selected={role === "fan"}
-                icon="campaign"
-                title="Kibic"
-                description="Sympatyk GKS Strzegowo"
-                onPress={changeRole}
-              />
-            </View>
 
             <Text style={styles.sectionLabel}>
               Twoje dane
@@ -860,141 +699,100 @@ export default function RegisterScreen() {
               Hasło powinno mieć minimum 8 znaków.
             </Text>
 
-            {role === "player" && (
-              <>
-                <Text style={styles.sectionLabel}>
-                  Dane zawodnika
+            <Text style={styles.sectionLabel}>
+              Dane dziecka
+            </Text>
+
+            <TextInput
+              label="Imię dziecka"
+              value={formData.childFirstName}
+              onChangeText={(value) =>
+                updateFormData(
+                  "childFirstName",
+                  value,
+                )
+              }
+              mode="outlined"
+              autoCapitalize="words"
+              editable={!loading}
+              left={
+                <TextInput.Icon
+                  icon="account-child-outline"
+                  color={COLORS.textLight}
+                />
+              }
+              outlineColor={COLORS.border}
+              activeOutlineColor={COLORS.primary}
+              cursorColor={COLORS.primary}
+              textColor={COLORS.textDark}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+
+            <TextInput
+              label="Nazwisko dziecka"
+              value={formData.childLastName}
+              onChangeText={(value) =>
+                updateFormData(
+                  "childLastName",
+                  value,
+                )
+              }
+              mode="outlined"
+              autoCapitalize="words"
+              editable={!loading}
+              left={
+                <TextInput.Icon
+                  icon="account-child-outline"
+                  color={COLORS.textLight}
+                />
+              }
+              outlineColor={COLORS.border}
+              activeOutlineColor={COLORS.primary}
+              cursorColor={COLORS.primary}
+              textColor={COLORS.textDark}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+
+            <TextInput
+              label="Rok urodzenia dziecka"
+              value={formData.childBirthYear}
+              onChangeText={(value) =>
+                updateFormData(
+                  "childBirthYear",
+                  value.replace(
+                    /[^0-9]/g,
+                    "",
+                  ),
+                )
+              }
+              mode="outlined"
+              keyboardType="number-pad"
+              editable={!loading}
+              left={
+                <TextInput.Icon
+                  icon="calendar-account-outline"
+                  color={COLORS.textLight}
+                />
+              }
+              outlineColor={COLORS.border}
+              activeOutlineColor={COLORS.primary}
+              cursorColor={COLORS.primary}
+              textColor={COLORS.textDark}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+
+            <View style={styles.multiChildHintBox}>
+              <MaterialCommunityIcons name="information-outline" size={22} color={COLORS.primary} style={{ marginRight: 8 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.multiChildHintTitle}>Masz więcej niż jedno dziecko w klubie?</Text>
+                <Text style={styles.multiChildHintSub}>
+                  Wpisz dane pierwszego dziecka. Drugie i kolejne dziecko dodasz w dowolnym momencie w zakładce <Text style={{ fontFamily: FONTS.bold }}>Profil</Text>!
                 </Text>
-
-                <TextInput
-                  label="Rok urodzenia zawodnika"
-                  value={formData.birthYear}
-                  onChangeText={(value) =>
-                    updateFormData(
-                      "birthYear",
-                      value.replace(
-                        /[^0-9]/g,
-                        "",
-                      ),
-                    )
-                  }
-                  mode="outlined"
-                  keyboardType="number-pad"
-                  editable={!loading}
-                  left={
-                    <TextInput.Icon
-                      icon="calendar-account-outline"
-                      color={COLORS.textLight}
-                    />
-                  }
-                  outlineColor={COLORS.border}
-                  activeOutlineColor={COLORS.primary}
-                  cursorColor={COLORS.primary}
-                  textColor={COLORS.textDark}
-                  outlineStyle={styles.inputOutline}
-                  style={styles.input}
-                />
-              </>
-            )}
-
-            {role === "parent" && (
-              <>
-                <Text style={styles.sectionLabel}>
-                  Dane dziecka
-                </Text>
-
-                <TextInput
-                  label="Imię dziecka"
-                  value={formData.childFirstName}
-                  onChangeText={(value) =>
-                    updateFormData(
-                      "childFirstName",
-                      value,
-                    )
-                  }
-                  mode="outlined"
-                  autoCapitalize="words"
-                  editable={!loading}
-                  left={
-                    <TextInput.Icon
-                      icon="account-child-outline"
-                      color={COLORS.textLight}
-                    />
-                  }
-                  outlineColor={COLORS.border}
-                  activeOutlineColor={COLORS.primary}
-                  cursorColor={COLORS.primary}
-                  textColor={COLORS.textDark}
-                  outlineStyle={styles.inputOutline}
-                  style={styles.input}
-                />
-
-                <TextInput
-                  label="Nazwisko dziecka"
-                  value={formData.childLastName}
-                  onChangeText={(value) =>
-                    updateFormData(
-                      "childLastName",
-                      value,
-                    )
-                  }
-                  mode="outlined"
-                  autoCapitalize="words"
-                  editable={!loading}
-                  left={
-                    <TextInput.Icon
-                      icon="account-child-outline"
-                      color={COLORS.textLight}
-                    />
-                  }
-                  outlineColor={COLORS.border}
-                  activeOutlineColor={COLORS.primary}
-                  cursorColor={COLORS.primary}
-                  textColor={COLORS.textDark}
-                  outlineStyle={styles.inputOutline}
-                  style={styles.input}
-                />
-
-                <TextInput
-                  label="Rok urodzenia dziecka"
-                  value={formData.childBirthYear}
-                  onChangeText={(value) =>
-                    updateFormData(
-                      "childBirthYear",
-                      value.replace(
-                        /[^0-9]/g,
-                        "",
-                      ),
-                    )
-                  }
-                  mode="outlined"
-                  keyboardType="number-pad"
-                  editable={!loading}
-                  left={
-                    <TextInput.Icon
-                      icon="calendar-account-outline"
-                      color={COLORS.textLight}
-                    />
-                  }
-                  outlineColor={COLORS.border}
-                  activeOutlineColor={COLORS.primary}
-                  cursorColor={COLORS.primary}
-                  textColor={COLORS.textDark}
-                  outlineStyle={styles.inputOutline}
-                  style={styles.input}
-                />
-
-                <View style={styles.multiChildHintBox}>
-                  <MaterialCommunityIcons name="information-outline" size={22} color={COLORS.primary} style={{ marginRight: 8 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.multiChildHintTitle}>Masz więcej niż jedno dziecko w klubie?</Text>
-                    <Text style={styles.multiChildHintSub}>
-                      Wpisz dane pierwszego dziecka. Drugie i kolejne dziecko dodasz w dowolnym momencie w zakładce <Text style={{ fontFamily: FONTS.bold }}>Profil</Text>!
-                    </Text>
-                  </View>
-                </View>
-              </>
-            )}
+              </View>
+            </View>
 
             {validBirthYear !== null && (
               <View style={styles.teamSuggestion}>
@@ -1101,7 +899,7 @@ export default function RegisterScreen() {
             >
               {loading
                 ? "Tworzenie konta…"
-                : "Utwórz konto"}
+                : "Utwórz konto rodzica"}
             </Button>
 
             <Button
@@ -1266,92 +1064,6 @@ const styles = StyleSheet.create({
     color: COLORS.textDark,
     fontFamily: FONTS.extraBold,
     fontSize: 14,
-  },
-
-  roleOptions: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 8,
-  },
-
-  roleOption: {
-    flex: 1,
-    minHeight: 132,
-    padding: 12,
-
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-
-    backgroundColor: COLORS.white,
-
-    alignItems: "center",
-  },
-
-  selectedRoleOption: {
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primaryLight,
-  },
-
-  roleIcon: {
-    width: 44,
-    height: 44,
-    marginBottom: 8,
-
-    borderRadius: 22,
-
-    alignItems: "center",
-    justifyContent: "center",
-
-    backgroundColor: COLORS.primaryLight,
-  },
-
-  selectedRoleIcon: {
-    backgroundColor: COLORS.primary,
-  },
-
-  roleTitle: {
-    color: COLORS.textDark,
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-  },
-
-  selectedRoleTitle: {
-    color: COLORS.primaryDark,
-  },
-
-  roleDescription: {
-    marginTop: 3,
-
-    color: COLORS.textLight,
-    fontFamily: FONTS.regular,
-    fontSize: 10.5,
-    lineHeight: 14,
-    textAlign: "center",
-  },
-
-  roleCheck: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-
-    width: 20,
-    height: 20,
-
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-
-    alignItems: "center",
-    justifyContent: "center",
-
-    backgroundColor: COLORS.white,
-  },
-
-  selectedRoleCheck: {
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primary,
   },
 
   input: {

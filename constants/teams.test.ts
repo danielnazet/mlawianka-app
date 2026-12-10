@@ -14,7 +14,7 @@ const teams = [
 	{ id: 5, name: "Juniorzy U-14" },
 ];
 
-describe("age group matching", () => {
+describe("child group matching", () => {
 	it.each([
 		[3, 2],
 		[8, 2],
@@ -28,7 +28,7 @@ describe("age group matching", () => {
 		expect(findTeamIdByAge(age, teams)).toBe(expectedId);
 	});
 
-	it("does not assign adults to senior or GKS teams", () => {
+	it("does not assign older children or adults to senior or GKS teams", () => {
 		expect(findTeamIdByAge(16, teams)).toBeNull();
 		expect(findTeamIdByAge(35, teams)).toBeNull();
 	});
