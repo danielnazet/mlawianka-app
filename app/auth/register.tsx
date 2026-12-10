@@ -23,16 +23,20 @@ import {
 } from "react-native-paper";
 
 import { LinearGradient } from "expo-linear-gradient";
-import { MaterialIcons } from "@expo/vector-icons";
+import {
+  MaterialCommunityIcons,
+  MaterialIcons,
+} from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supabase } from "../../lib/supabase";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
-import { findTeamIdByAge } from "../../constants";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-
+import {
+  findTeamIdByBirthYear,
+  parseBirthYear,
+} from "../../constants";
 type RegistrationRole = "player" | "parent" | "fan";
 
 type MaterialIconName = ComponentProps<
@@ -50,10 +54,10 @@ interface RegisterForm {
   email: string;
   password: string;
   confirmPassword: string;
-  age: string;
+  birthYear: string;
   childFirstName: string;
   childLastName: string;
-  childAge: string;
+  childBirthYear: string;
 }
 
 type RoleOptionProps = {
@@ -73,10 +77,10 @@ const INITIAL_FORM: RegisterForm = {
   email: "",
   password: "",
   confirmPassword: "",
-  age: "",
+  birthYear: "",
   childFirstName: "",
   childLastName: "",
-  childAge: "",
+  childBirthYear: "",
 };
 
 function translateRegisterError(message: string) {
@@ -251,36 +255,33 @@ export default function RegisterScreen() {
     };
   }, []);
 
-  const numericAge = useMemo(() => {
-    const ageValue =
+  const validBirthYear = useMemo(() => {
+    const birthYearValue =
       role === "player"
-        ? formData.age
-        : formData.childAge;
+        ? formData.birthYear
+        : formData.childBirthYear;
 
-    const parsedAge = Number.parseInt(
-      ageValue,
-      10,
+    return parseBirthYear(
+      birthYearValue,
+      role === "player" ? 4 : 3,
+      role === "player" ? 100 : 18,
     );
-
-    return Number.isFinite(parsedAge)
-      ? parsedAge
-      : null;
   }, [
     role,
-    formData.age,
-    formData.childAge,
+    formData.birthYear,
+    formData.childBirthYear,
   ]);
 
   const suggestedTeamId = useMemo(() => {
-    if (numericAge === null || teams.length === 0) {
+    if (validBirthYear === null || teams.length === 0) {
       return null;
     }
 
-    return findTeamIdByAge(
-      numericAge,
+    return findTeamIdByBirthYear(
+      validBirthYear,
       teams,
     );
-  }, [numericAge, teams]);
+  }, [validBirthYear, teams]);
 
   const suggestedTeam = useMemo(
     () =>
@@ -354,17 +355,14 @@ export default function RegisterScreen() {
     }
 
     if (role === "player") {
-      const playerAge = Number.parseInt(
-        formData.age,
-        10,
+      const playerBirthYear = parseBirthYear(
+        formData.birthYear,
+        4,
+        100,
       );
 
-      if (
-        !Number.isFinite(playerAge) ||
-        playerAge < 4 ||
-        playerAge > 100
-      ) {
-        return "Podaj prawidłowy wiek zawodnika.";
+      if (playerBirthYear === null) {
+        return "Podaj prawidłowy rok urodzenia zawodnika.";
       }
     }
 
@@ -376,17 +374,14 @@ export default function RegisterScreen() {
         return "Podaj imię i nazwisko dziecka.";
       }
 
-      const childAge = Number.parseInt(
-        formData.childAge,
-        10,
+      const childBirthYear = parseBirthYear(
+        formData.childBirthYear,
+        3,
+        18,
       );
 
-      if (
-        !Number.isFinite(childAge) ||
-        childAge < 3 ||
-        childAge > 18
-      ) {
-        return "Podaj prawidłowy wiek dziecka.";
+      if (childBirthYear === null) {
+        return "Podaj prawidłowy rok urodzenia dziecka.";
       }
     }
 
@@ -435,8 +430,8 @@ export default function RegisterScreen() {
       };
 
       if (role === "player") {
-        metadata.age = Number.parseInt(
-          formData.age,
+        metadata.birth_year = Number.parseInt(
+          formData.birthYear,
           10,
         );
       }
@@ -448,9 +443,9 @@ export default function RegisterScreen() {
         metadata.child_last_name =
           formData.childLastName.trim();
 
-        metadata.child_age =
+        metadata.child_birth_year =
           Number.parseInt(
-            formData.childAge,
+            formData.childBirthYear,
             10,
           );
       }
@@ -872,11 +867,11 @@ export default function RegisterScreen() {
                 </Text>
 
                 <TextInput
-                  label="Wiek zawodnika"
-                  value={formData.age}
+                  label="Rok urodzenia zawodnika"
+                  value={formData.birthYear}
                   onChangeText={(value) =>
                     updateFormData(
-                      "age",
+                      "birthYear",
                       value.replace(
                         /[^0-9]/g,
                         "",
@@ -961,11 +956,11 @@ export default function RegisterScreen() {
                 />
 
                 <TextInput
-                  label="Wiek dziecka"
-                  value={formData.childAge}
+                  label="Rok urodzenia dziecka"
+                  value={formData.childBirthYear}
                   onChangeText={(value) =>
                     updateFormData(
-                      "childAge",
+                      "childBirthYear",
                       value.replace(
                         /[^0-9]/g,
                         "",
@@ -1001,7 +996,7 @@ export default function RegisterScreen() {
               </>
             )}
 
-            {numericAge !== null && (
+            {validBirthYear !== null && (
               <View style={styles.teamSuggestion}>
                 <MaterialIcons
                   name="groups"
@@ -1018,7 +1013,10 @@ export default function RegisterScreen() {
                     {teamsLoading
                       ? "Sprawdzanie…"
                       : suggestedTeam?.name ??
-                        "Grupę przypisze administrator"}
+                        "Grupę zweryfikuje administrator"}
+                  </Text>
+                  <Text style={styles.teamSuggestionHint}>
+                    To sugestia. Grupę potwierdzi administrator.
                   </Text>
                 </View>
               </View>
@@ -1407,6 +1405,13 @@ const styles = StyleSheet.create({
     color: COLORS.primaryDark,
     fontFamily: FONTS.extraBold,
     fontSize: 13,
+  },
+
+  teamSuggestionHint: {
+    marginTop: 2,
+    color: COLORS.textLight,
+    fontFamily: FONTS.regular,
+    fontSize: 10.5,
   },
 
   multiChildHintBox: {

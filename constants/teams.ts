@@ -1,50 +1,65 @@
 import { Team } from "../types";
 
-/**
- * Oficjalne przypisanie przedziałów wiekowych do grup treningowych GKS Strzegowo:
- * - Wiek poniżej 9 lat -> Grupa U-8
- * - Wiek 9-10 lat -> Grupa U-10
- * - Wiek 11-12 lat -> Grupa U-12
- * - Wiek 13-15 lat -> Grupa U-14
- * - Wiek 16 lat i więcej -> Główny Zespół (Seniorzy)
- */
 export const AGE_GROUP_MAPPING = [
-	{ maxAge: 8, keyword: "U-8", name: "Juniorzy U-8" },
-	{ minAge: 9, maxAge: 10, keyword: "U-10", name: "Juniorzy U-10" },
-	{ minAge: 11, maxAge: 12, keyword: "U-12", name: "Juniorzy U-12" },
-	{ minAge: 13, maxAge: 15, keyword: "U-14", name: "Juniorzy U-14" },
-	{ minAge: 16, keyword: "Senior", name: "Główny Zespół (Seniorzy)" },
+	{ minAge: 3, maxAge: 8, teamNumber: 8 },
+	{ minAge: 9, maxAge: 10, teamNumber: 10 },
+	{ minAge: 11, maxAge: 12, teamNumber: 12 },
+	{ minAge: 13, maxAge: 15, teamNumber: 14 },
 ];
 
-/**
- * Pomocnicza funkcja znajdująca ID zespołu na podstawie wieku
- */
 export const findTeamIdByAge = (ageNum: number, teamsList: Team[]): number | null => {
-	if (ageNum < 9) {
-		const t = teamsList.find(x => x.name.includes("U-8"));
-		if (t) return t.id;
-	} else if (ageNum >= 9 && ageNum <= 10) {
-		const t = teamsList.find(x => x.name.includes("U-10"));
-		if (t) return t.id;
-	} else if (ageNum >= 11 && ageNum <= 12) {
-		const t = teamsList.find(x => x.name.includes("U-12"));
-		if (t) return t.id;
-	} else if (ageNum >= 13 && ageNum <= 15) {
-		const t = teamsList.find(x => x.name.includes("U-14"));
-		if (t) return t.id;
-	} else {
-		const t = teamsList.find(x => x.name.includes("Senior") || x.name.includes("Główny"));
-		if (t) return t.id;
+	const ageGroup = AGE_GROUP_MAPPING.find(
+		(group) => ageNum >= group.minAge && ageNum <= group.maxAge,
+	);
+
+	if (!ageGroup || !Number.isInteger(ageNum)) {
+		return null;
 	}
-	return teamsList.length > 0 ? teamsList[0].id : null;
+
+	const matches = teamsList.filter((team) => {
+		const match = team.name.match(/(?:^|[^a-z0-9])u[\s-]*([0-9]+)(?![0-9])/i);
+		return match !== null && Number.parseInt(match[1], 10) === ageGroup.teamNumber;
+	});
+
+	return matches.length === 1 ? matches[0].id : null;
 };
 
-/**
- * Konwertuje podany wiek (np. 10) lub rok urodzenia (np. 2016) na wiek w latach
- */
+export const getAgeFromBirthYear = (
+	birthYear: number,
+	currentYear = new Date().getFullYear(),
+): number | null => {
+	return Number.isInteger(birthYear) && birthYear >= 1900 && birthYear <= currentYear
+		? currentYear - birthYear
+		: null;
+};
+
+export const findTeamIdByBirthYear = (
+	birthYear: number,
+	teamsList: Team[],
+	currentYear = new Date().getFullYear(),
+): number | null => {
+	const age = getAgeFromBirthYear(birthYear, currentYear);
+	return age === null ? null : findTeamIdByAge(age, teamsList);
+};
+
+export const parseBirthYear = (
+	input: string,
+	minAge: number,
+	maxAge: number,
+	currentYear = new Date().getFullYear(),
+): number | null => {
+	if (!/^\d{4}$/.test(input.trim())) {
+		return null;
+	}
+
+	const birthYear = Number.parseInt(input, 10);
+	const age = getAgeFromBirthYear(birthYear, currentYear);
+	return age !== null && age >= minAge && age <= maxAge ? birthYear : null;
+};
+
 export const getAgeFromInput = (input: string): number | null => {
 	const val = parseInt(input.trim(), 10);
-	if (isNaN(val)) return null;
+	if (Number.isNaN(val)) return null;
 	const currentYear = new Date().getFullYear();
 	if (val >= 1900 && val <= currentYear) {
 		return currentYear - val;

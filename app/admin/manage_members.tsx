@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { View, StyleSheet, ScrollView, ActivityIndicator, Alert, Pressable } from "react-native";
+import { View, StyleSheet, ScrollView, ActivityIndicator, Alert } from "react-native";
 import { Card, Title, Button, Text, Avatar, Portal, Dialog, RadioButton, IconButton } from "react-native-paper";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -36,7 +36,6 @@ export default function ManageMembersScreen() {
 	const [members, setMembers] = useState<MemberProfile[]>([]);
 	const [teams, setTeams] = useState<Team[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [refreshing, setRefreshing] = useState(false);
 
 	// Stan przenoszenia członka do innej grupy
 	const [selectedMember, setSelectedMember] = useState<MemberProfile | null>(null);
@@ -69,7 +68,6 @@ export default function ManageMembersScreen() {
 			console.error("Error loading members data:", err);
 		} finally {
 			setLoading(false);
-			setRefreshing(false);
 		}
 	};
 
@@ -78,7 +76,11 @@ export default function ManageMembersScreen() {
 			router.replace("/profile");
 			return;
 		}
-		loadData();
+		const loadTimer = setTimeout(() => {
+			void loadData();
+		}, 0);
+
+		return () => clearTimeout(loadTimer);
 	}, [profile]);
 
 	const handleOpenTeamDialog = (member: MemberProfile) => {
@@ -94,16 +96,16 @@ export default function ManageMembersScreen() {
 		try {
 			const updatedTeamId = selectedTeamId === "none" ? null : parseInt(selectedTeamId);
 
-			const { error } = await supabase
-				.from("profiles")
-				.update({ team_id: updatedTeamId })
-				.eq("id", selectedMember.id);
+			const { error } = await supabase.rpc("set_profile_team_as_admin", {
+				p_profile_id: selectedMember.id,
+				p_team_id: updatedTeamId,
+			});
 
 			if (error) throw error;
 
 			setTeamDialogVisible(false);
 			Alert.alert("Sukces", "Grupa treningowa została pomyślnie zmieniona.");
-			loadData();
+			await loadData();
 		} catch (err) {
 			console.error("Error changing member team:", err);
 			Alert.alert("Błąd", "Nie udało się zapisać zmian.");

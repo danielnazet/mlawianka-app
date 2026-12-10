@@ -3,8 +3,9 @@ export interface Profile {
 	first_name: string;
 	last_name: string;
 	email?: string;
-	role: "admin" | "coach" | "player" | "parent" | "fan";
+	role: "admin" | "coach" | "player" | "parent" | "fan" | null;
 	team_id?: number | null;
+	birth_year?: number | null;
 	child_first_name?: string | null;
 	child_last_name?: string | null;
 	age?: number | null;
