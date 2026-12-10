@@ -1,5 +1,31 @@
 import { Team } from "../types";
 
+const normalizeTeamName = (name: string) =>
+	name
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/ł/g, "l")
+		.toLowerCase();
+
+export const isSeniorTeam = (team: Pick<Team, "name">): boolean => {
+	const name = normalizeTeamName(team.name);
+	return (
+		/\bsenior/.test(name) ||
+		name.includes("glown") ||
+		/\bpierwsz[a-z]*\s+zespol/.test(name) ||
+		/\bi\s+zespol/.test(name)
+	);
+};
+
+export const isActiveAcademyTeam = (
+	team: Pick<Team, "name" | "is_active">,
+): boolean => team.is_active !== false && !isSeniorTeam(team);
+
+export const getTeamShortName = (team: Pick<Team, "name">): string => {
+	const match = team.name.match(/(?:^|[^a-z0-9])u[\s-]*([0-9]+)(?![0-9])/i);
+	return match ? `U-${match[1]}` : team.name;
+};
+
 export const AGE_GROUP_MAPPING = [
 	{ minAge: 3, maxAge: 8, teamNumber: 8 },
 	{ minAge: 9, maxAge: 10, teamNumber: 10 },
