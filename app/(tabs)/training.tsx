@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
 	View,
 	StyleSheet,
@@ -14,16 +14,12 @@ import {
 } from "react-native";
 import {
 	Card,
-	Title,
-	Paragraph,
 	Text,
 	Button,
 	Portal,
 	Dialog,
 	TextInput,
-	RadioButton,
 } from "react-native-paper";
-import { router } from "expo-router";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -31,6 +27,10 @@ import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
+import {
+	getTeamShortName,
+	isActiveAcademyTeam,
+} from "../../constants/teams";
 import { Team, Training, Match } from "../../types";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -67,6 +67,8 @@ export default function TrainingScreen() {
 	const [trainings, setTrainings] = useState<Training[]>([]);
 	const [matches, setMatches] = useState<Match[]>([]);
 	const [teams, setTeams] = useState<Team[]>([]);
+	const [parentTeamIds, setParentTeamIds] = useState<number[]>([]);
+	const [selectedParentTeamId, setSelectedParentTeamId] = useState<string>("all");
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 
@@ -84,8 +86,6 @@ export default function TrainingScreen() {
 
 	// Stan formularza wydarzenia
 	const [dialogVisible, setDialogVisible] = useState(false);
-	const [formTeamModalVisible, setFormTeamModalVisible] = useState(false);
-	const [locationModalVisible, setLocationModalVisible] = useState(false);
 	const [isMatchDatePickerVisible, setMatchDatePickerVisible] = useState(false);
 	const [isTrainingDatePickerVisible, setTrainingDatePickerVisible] = useState(false);
 	const [showPastTrainings, setShowPastTrainings] = useState(false);
@@ -192,23 +192,27 @@ export default function TrainingScreen() {
 		});
 	};
 
-	const fetchTeams = async () => {
+	const fetchTeams = useCallback(async () => {
 		try {
 			const { data, error } = await supabase.from("teams").select("*").order("id", { ascending: true });
 			if (error) throw error;
-			setTeams(data || []);
+			const fetchedTeams = data || [];
+			setTeams(fetchedTeams);
+			return fetchedTeams;
 		} catch (err) {
 			console.error("Error fetching teams:", err);
+			throw err;
 		}
-	};
+	}, []);
 
 	// Drużyny, którymi dany użytkownik zarządza (dla Admina wszystkie, dla Trenera tylko te, w których jest przypisany)
 	const managedTeams = useMemo(() => {
+		const academyTeams = teams.filter(isActiveAcademyTeam);
 		if (profile?.role === "admin") {
-			return teams;
+			return academyTeams;
 		}
 		if (profile?.role === "coach") {
-			return teams.filter(
+			return academyTeams.filter(
 				(t) => t.coach_id === user?.id || t.id === profile?.team_id
 			);
 		}
@@ -217,6 +221,8 @@ export default function TrainingScreen() {
 
 	// Sprawdzenie czy trener/admin może zarządzać danym wydarzeniem (treningiem lub meczem)
 	const canManageEvent = (teamId: number | null) => {
+		const eventTeam = teams.find((team) => team.id === teamId);
+		if (!eventTeam || !isActiveAcademyTeam(eventTeam)) return false;
 		if (profile?.role === "admin") return true;
 		if (profile?.role === "coach") {
 			if (!teamId) return false;
@@ -225,77 +231,53 @@ export default function TrainingScreen() {
 		return false;
 	};
 
-	const fetchData = async () => {
+	const fetchData = useCallback(async () => {
 		try {
-			await fetchTeams();
-
-			if (!user || profile?.role === "fan") {
-				const { data: allTeams } = await supabase.from("teams").select("id, name");
-				const seniorTeam =
-					(allTeams || []).find((t) => {
-						const n = t.name.toLowerCase();
-						return n.includes("senior") || n.includes("pierwszy") || n.includes("i zespół");
-					}) || allTeams?.[0];
-
-				let matchQuery = supabase.from("matches").select("*");
-				if (seniorTeam) {
-					matchQuery = matchQuery.or(`team_id.eq.${seniorTeam.id},team_id.is.null`);
-				}
-				const { data: guestMatches, error: gmErr } = await matchQuery.order("match_date", { ascending: true });
-				if (gmErr) throw gmErr;
-
-				setMatches(guestMatches || []);
-				setTrainings([]);
-				return;
-			}
-
+			const fetchedTeams = await fetchTeams();
 			let trainingQuery = supabase.from("trainings").select("*");
 			let matchQuery = supabase.from("matches").select("*");
 
-			if (!isCoachOrAdmin && profile) {
-				let userTeamId = profile.team_id;
-				if (profile.role === "parent") {
-					const { data: relations } = await supabase
+			let visibleTeamIds: number[] = [];
+			setParentTeamIds([]);
+
+			if (!isCoachOrAdmin) {
+				if (profile?.role === "parent") {
+					const { data: relations, error: relationsError } = await supabase
 						.from("parent_children")
 						.select("child_id")
 						.eq("parent_id", profile.id);
+					if (relationsError) throw relationsError;
 
-					if (relations && relations.length > 0) {
-						const childId = relations[0].child_id;
-						const { data: childProfile } = await supabase
+					const childIds = Array.from(
+						new Set((relations || []).map((relation) => relation.child_id))
+					);
+
+					if (childIds.length > 0) {
+						const { data: childProfiles, error: profilesError } = await supabase
 							.from("profiles")
-							.select("team_id")
-							.eq("id", childId)
-							.single();
-						if (childProfile?.team_id) {
-							userTeamId = childProfile.team_id;
-						}
+							.select("id, team_id")
+							.in("id", childIds);
+						if (profilesError) throw profilesError;
+
+						visibleTeamIds = Array.from(
+							new Set(
+								(childProfiles || [])
+									.map((child) => child.team_id)
+									.filter((teamId): teamId is number => teamId !== null)
+							)
+						).filter((teamId) => fetchedTeams.some((team) => team.id === teamId));
 					}
+
+					setParentTeamIds(visibleTeamIds);
+				} else if (user && profile?.role !== "fan" && profile?.team_id) {
+					visibleTeamIds = [profile.team_id];
 				}
 
-				const { data: allTeams } = await supabase.from("teams").select("id, name");
-				const seniorTeam =
-					(allTeams || []).find((t) => {
-						const n = t.name.toLowerCase();
-						return n.includes("senior") || n.includes("pierwszy") || n.includes("i zespół");
-					}) || allTeams?.[0];
-				const seniorTeamId = seniorTeam ? seniorTeam.id : null;
-
-				if (userTeamId) {
-					trainingQuery = trainingQuery.or(`team_id.is.null,team_id.eq.${userTeamId}`);
-					if (seniorTeamId && seniorTeamId !== userTeamId) {
-						matchQuery = matchQuery.or(`team_id.is.null,team_id.eq.${userTeamId},team_id.eq.${seniorTeamId}`);
-					} else {
-						matchQuery = matchQuery.or(`team_id.is.null,team_id.eq.${userTeamId}`);
-					}
-				} else {
-					trainingQuery = trainingQuery.is("team_id", null);
-					if (seniorTeamId) {
-						matchQuery = matchQuery.or(`team_id.is.null,team_id.eq.${seniorTeamId}`);
-					} else {
-						matchQuery = matchQuery.is("team_id", null);
-					}
-				}
+				const teamFilter = visibleTeamIds.length > 0
+					? `team_id.is.null,team_id.in.(${visibleTeamIds.join(",")})`
+					: "team_id.is.null";
+				trainingQuery = trainingQuery.or(teamFilter);
+				matchQuery = matchQuery.or(teamFilter);
 			}
 
 			const { data: trainingsData, error: tError } = await trainingQuery.order("id", { ascending: true });
@@ -312,11 +294,37 @@ export default function TrainingScreen() {
 			setLoading(false);
 			setRefreshing(false);
 		}
-	};
+	}, [fetchTeams, isCoachOrAdmin, profile, user]);
 
 	useEffect(() => {
-		fetchData();
-	}, [user, profile]);
+		const refreshTimer = setTimeout(() => {
+			void fetchData();
+		}, 0);
+		return () => clearTimeout(refreshTimer);
+	}, [fetchData]);
+
+	const parentTeams = useMemo(
+		() => teams.filter((team) => parentTeamIds.includes(team.id)),
+		[teams, parentTeamIds]
+	);
+
+	const effectiveParentTeamId =
+		selectedParentTeamId === "all" ||
+		parentTeams.some((team) => team.id === Number(selectedParentTeamId))
+			? selectedParentTeamId
+			: "all";
+
+	const visibleTrainings = useMemo(() => {
+		if (profile?.role !== "parent" || effectiveParentTeamId === "all") return trainings;
+		const teamId = Number(effectiveParentTeamId);
+		return trainings.filter((training) => training.team_id === null || training.team_id === teamId);
+	}, [trainings, profile, effectiveParentTeamId]);
+
+	const visibleMatches = useMemo(() => {
+		if (profile?.role !== "parent" || effectiveParentTeamId === "all") return matches;
+		const teamId = Number(effectiveParentTeamId);
+		return matches.filter((match) => match.team_id === null || match.team_id === teamId);
+	}, [matches, profile, effectiveParentTeamId]);
 
 	useEffect(() => {
 		if (!loading && calendarListRef.current) {
@@ -384,7 +392,7 @@ export default function TrainingScreen() {
 		if (!event.time) return null;
 		const match = event.time.match(/(\d{2})[.\/](\d{2})[.\/](\d{4})/);
 		if (match) {
-			const [_, day, month, year] = match;
+			const [, day, month, year] = match;
 			const timeMatch = event.time.match(/(\d{2}):(\d{2})/);
 			const hours = timeMatch ? parseInt(timeMatch[1]) : 12;
 			const mins = timeMatch ? parseInt(timeMatch[2]) : 0;
@@ -394,21 +402,21 @@ export default function TrainingScreen() {
 	};
 
 	const selectedDayTrainings = useMemo(() => {
-		return trainings.filter((t) => getEventDateKey(t, "training") === selectedDateKey);
-	}, [trainings, selectedDateKey]);
+		return visibleTrainings.filter((t) => getEventDateKey(t, "training") === selectedDateKey);
+	}, [visibleTrainings, selectedDateKey]);
 
 	const selectedDayMatches = useMemo(() => {
-		return matches.filter((m) => getEventDateKey(m, "match") === selectedDateKey);
-	}, [matches, selectedDateKey]);
+		return visibleMatches.filter((m) => getEventDateKey(m, "match") === selectedDateKey);
+	}, [visibleMatches, selectedDateKey]);
 
 	const totalEventsOnSelectedDay = selectedDayTrainings.length + selectedDayMatches.length;
 
 	const hasTrainingsOnDate = (dateKey: string) => {
-		return trainings.some((t) => getEventDateKey(t, "training") === dateKey);
+		return visibleTrainings.some((t) => getEventDateKey(t, "training") === dateKey);
 	};
 
 	const hasMatchesOnDate = (dateKey: string) => {
-		return matches.some((m) => getEventDateKey(m, "match") === dateKey);
+		return visibleMatches.some((m) => getEventDateKey(m, "match") === dateKey);
 	};
 
 	const handleSelectDate = (dateKey: string, index: number) => {
@@ -513,10 +521,10 @@ export default function TrainingScreen() {
 	};
 
 	const openAddDialog = () => {
-		if (profile?.role === "coach" && managedTeams.length === 0) {
+		if (managedTeams.length === 0) {
 			Alert.alert(
-				"Brak przypisanej drużyny",
-				"Nie jesteś przypisany jako trener do żadnej drużyny. Skontaktuj się z administratorem, aby przypisał Cię do zespołu."
+				"Brak aktywnej grupy akademii",
+				"Nie ma aktywnej grupy akademii, dla której można dodać wydarzenie."
 			);
 			return;
 		}
@@ -524,7 +532,7 @@ export default function TrainingScreen() {
 		setEditEventId(null);
 		setEventType("training");
 		const coachName = profile ? `${profile.first_name || ""} ${profile.last_name || ""}`.trim() : "";
-		const defaultTeamId = managedTeams[0]?.id?.toString() || (teams[0]?.id?.toString() || "");
+		const defaultTeamId = managedTeams[0].id.toString();
 		const teamObj = teams.find(t => t.id.toString() === defaultTeamId);
 		setFormTitle(teamObj ? `Trening ${teamObj.name}` : "Trening piłkarski");
 		setFormDescription("");
@@ -544,7 +552,10 @@ export default function TrainingScreen() {
 
 	const openEditDialog = (event: any, type: "training" | "match") => {
 		if (!canManageEvent(event.team_id)) {
-			Alert.alert("Brak uprawnień", "Możesz edytować tylko wydarzenia swoich drużyn.");
+			Alert.alert(
+				"Brak uprawnień",
+				"Możesz edytować tylko wydarzenia aktywnych grup akademii, do których masz dostęp."
+			);
 			return;
 		}
 
@@ -584,8 +595,8 @@ export default function TrainingScreen() {
 		}
 
 		const selectedTeamIdNum = parseInt(formTeamId);
-		if (profile?.role === "coach" && !managedTeams.some((t) => t.id === selectedTeamIdNum)) {
-			setFormError("Możesz dodawać wydarzenia tylko dla swojej drużyny.");
+		if (!managedTeams.some((t) => t.id === selectedTeamIdNum)) {
+			setFormError("Wybierz aktywną grupę akademii, którą możesz zarządzać.");
 			return;
 		}
 
@@ -675,7 +686,10 @@ export default function TrainingScreen() {
 
 	const confirmDeleteEvent = (event: any, type: "training" | "match") => {
 		if (!canManageEvent(event.team_id)) {
-			Alert.alert("Brak uprawnień", "Możesz usuwać tylko wydarzenia swoich drużyn.");
+			Alert.alert(
+				"Brak uprawnień",
+				"Możesz usuwać tylko wydarzenia aktywnych grup akademii, do których masz dostęp."
+			);
 			return;
 		}
 
@@ -1016,9 +1030,9 @@ export default function TrainingScreen() {
 						const isActive = activeTab === tab.id;
 						const count =
 							tab.id === "trainings"
-								? ` (${trainings.length})`
+								? ` (${visibleTrainings.length})`
 								: tab.id === "matches"
-									? ` (${matches.length})`
+									? ` (${visibleMatches.length})`
 									: "";
 
 						return (
@@ -1045,6 +1059,59 @@ export default function TrainingScreen() {
 						);
 					})}
 				</View>
+
+				{profile?.role === "parent" && parentTeams.length > 1 && (
+					<View style={styles.parentFilterSection}>
+						<Text style={styles.parentFilterLabel}>Terminy dla:</Text>
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={styles.parentFilterRow}
+						>
+							<TouchableOpacity
+								activeOpacity={0.8}
+								onPress={() => setSelectedParentTeamId("all")}
+								style={[
+									styles.parentFilterChip,
+									effectiveParentTeamId === "all" && styles.parentFilterChipActive,
+								]}
+							>
+								<Text
+									style={[
+										styles.parentFilterChipText,
+										effectiveParentTeamId === "all" && styles.parentFilterChipTextActive,
+									]}
+								>
+									Wszystkie moje dzieci
+								</Text>
+							</TouchableOpacity>
+
+							{parentTeams.map((team) => {
+								const isActive = effectiveParentTeamId === team.id.toString();
+								return (
+									<TouchableOpacity
+										key={team.id}
+										activeOpacity={0.8}
+										onPress={() => setSelectedParentTeamId(team.id.toString())}
+										style={[
+											styles.parentFilterChip,
+											isActive && styles.parentFilterChipActive,
+										]}
+									>
+										<Text
+											style={[
+												styles.parentFilterChipText,
+												isActive && styles.parentFilterChipTextActive,
+											]}
+										>
+											{getTeamShortName(team)}
+										</Text>
+									</TouchableOpacity>
+								);
+							})}
+						</ScrollView>
+					</View>
+				)}
 			</View>
 
 			<Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
@@ -1069,6 +1136,18 @@ export default function TrainingScreen() {
 							<MaterialIcons name="add-circle" size={24} color={COLORS.white} style={{ marginRight: 8 }} />
 							<Text style={styles.heroAddButtonText}>Dodaj trening lub mecz</Text>
 						</TouchableOpacity>
+					)}
+
+					{profile?.role === "parent" && parentTeamIds.length === 0 && (
+						<View style={styles.parentEmptyNotice}>
+							<MaterialCommunityIcons name="account-child-outline" size={22} color={COLORS.primary} />
+							<View style={{ flex: 1 }}>
+								<Text style={styles.parentEmptyNoticeTitle}>Brak przypisanej grupy dziecka</Text>
+								<Text style={styles.parentEmptyNoticeText}>
+									Pokazujemy tylko ogólne wydarzenia akademii, bez terminarzy innych grup.
+								</Text>
+							</View>
+						</View>
 					)}
 
 					{/* 1. WIDOK WYBRANEGO DNIA */}
@@ -1122,7 +1201,7 @@ export default function TrainingScreen() {
 
 					{/* 2. WIDOK WSZYSTKICH TRENINGÓW */}
 					{activeTab === "trainings" && (() => {
-						const { upcoming, past } = processEvents(trainings, "training");
+						const { upcoming, past } = processEvents(visibleTrainings, "training");
 						if (upcoming.length === 0 && past.length === 0) {
 							return (
 								<Card style={styles.emptyCard}>
@@ -1163,7 +1242,7 @@ export default function TrainingScreen() {
 
 					{/* 3. WIDOK WSZYSTKICH MECZÓW */}
 					{activeTab === "matches" && (() => {
-						const { upcoming, past } = processEvents(matches, "match");
+						const { upcoming, past } = processEvents(visibleMatches, "match");
 						if (upcoming.length === 0 && past.length === 0) {
 							return (
 								<Card style={styles.emptyCard}>
@@ -1883,6 +1962,39 @@ const styles = StyleSheet.create({
 		color: COLORS.white,
 		fontFamily: FONTS.bold,
 	},
+	parentFilterSection: {
+		marginTop: 10,
+	},
+	parentFilterLabel: {
+		fontFamily: FONTS.medium,
+		fontSize: 12,
+		color: COLORS.textLight,
+		marginBottom: 6,
+	},
+	parentFilterRow: {
+		gap: 8,
+		paddingRight: 16,
+	},
+	parentFilterChip: {
+		paddingHorizontal: 12,
+		paddingVertical: 8,
+		borderRadius: 18,
+		borderWidth: 1,
+		borderColor: "#cbd5e1",
+		backgroundColor: "#f8fafc",
+	},
+	parentFilterChipActive: {
+		borderColor: COLORS.primary,
+		backgroundColor: COLORS.primary,
+	},
+	parentFilterChipText: {
+		fontFamily: FONTS.semiBold,
+		fontSize: 12,
+		color: COLORS.textDark,
+	},
+	parentFilterChipTextActive: {
+		color: COLORS.white,
+	},
 	scrollContainer: {
 		padding: 16,
 		paddingTop: 12,
@@ -1906,6 +2018,29 @@ const styles = StyleSheet.create({
 		fontFamily: FONTS.bold,
 		fontSize: 15,
 		color: COLORS.white,
+	},
+	parentEmptyNotice: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 10,
+		padding: 12,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: "#bfdbfe",
+		backgroundColor: "#eff6ff",
+		marginBottom: 16,
+	},
+	parentEmptyNoticeTitle: {
+		fontFamily: FONTS.bold,
+		fontSize: 13,
+		color: COLORS.textDark,
+	},
+	parentEmptyNoticeText: {
+		fontFamily: FONTS.regular,
+		fontSize: 12,
+		lineHeight: 17,
+		color: COLORS.textLight,
+		marginTop: 1,
 	},
 	daySummaryHeader: {
 		marginBottom: 12,

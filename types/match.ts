@@ -1,6 +1,6 @@
 export interface Match {
 	id: number;
-	team_id: number;
+	team_id: number | null;
 	opponent: string;
 	match_date: string;
 	location: string;

@@ -3,6 +3,8 @@
 import {
 	findTeamIdByAge,
 	findTeamIdByBirthYear,
+	getTeamShortName,
+	isActiveAcademyTeam,
 	parseBirthYear,
 } from "./teams";
 
@@ -55,5 +57,27 @@ describe("birth year validation", () => {
 		expect(parseBirthYear("10", 3, 18, 2026)).toBeNull();
 		expect(parseBirthYear("2030", 3, 18, 2026)).toBeNull();
 		expect(parseBirthYear("2000", 3, 18, 2026)).toBeNull();
+	});
+});
+
+describe("academy teams", () => {
+	it.each([
+		"Główny Zespół (Seniorzy)",
+		"Seniorzy",
+		"Pierwszy zespół",
+		"I zespół",
+	])("excludes legacy senior team %s", (name) => {
+		expect(isActiveAcademyTeam({ name, is_active: true })).toBe(false);
+	});
+
+	it("requires active academy teams and keeps other youth teams", () => {
+		expect(isActiveAcademyTeam({ name: "Juniorzy U-10", is_active: true })).toBe(true);
+		expect(isActiveAcademyTeam({ name: "Grupa bramkarska", is_active: true })).toBe(true);
+		expect(isActiveAcademyTeam({ name: "Juniorzy U-12", is_active: false })).toBe(false);
+	});
+
+	it("creates concise labels for parent filters", () => {
+		expect(getTeamShortName({ name: "Juniorzy U 10 - niebiescy" })).toBe("U-10");
+		expect(getTeamShortName({ name: "Grupa bramkarska" })).toBe("Grupa bramkarska");
 	});
 });
