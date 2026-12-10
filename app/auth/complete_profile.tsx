@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { View, StyleSheet, ScrollView, ImageBackground, Image, TouchableOpacity, Pressable, Alert } from "react-native";
-import { Text, TextInput, Button, Card, Portal, Dialog, Checkbox } from "react-native-paper";
+import React, { useState, useEffect, useMemo } from "react";
+import { View, StyleSheet, ScrollView, ImageBackground, Image, TouchableOpacity } from "react-native";
+import { Text, TextInput, Button, Card, Checkbox } from "react-native-paper";
 import { router } from "expo-router";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { supabase } from "../../lib/supabase";
@@ -9,7 +9,10 @@ import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
 import { Team } from "../../types";
 
-import { findTeamIdByAge, getAgeFromInput } from "../../constants/teams";
+import {
+	findTeamIdByBirthYear,
+	parseBirthYear,
+} from "../../constants/teams";
 
 export default function CompleteProfileScreen() {
 	const { user, profile, refreshProfile } = useAuth();
@@ -20,29 +23,33 @@ export default function CompleteProfileScreen() {
 	const [firstName, setFirstName] = useState(profile?.first_name || user?.user_metadata?.full_name?.split(" ")[0] || "");
 	const [lastName, setLastName] = useState(profile?.last_name || user?.user_metadata?.full_name?.split(" ").slice(1).join(" ") || "");
 	const [selectedRole, setSelectedRole] = useState<"player" | "parent" | "fan">("player");
-	const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+	const [playerBirthYear, setPlayerBirthYear] = useState("");
 
 	// Dane dziecka dla rodzica
 	const [childFirstName, setChildFirstName] = useState("");
 	const [childLastName, setChildLastName] = useState("");
-	const [childAge, setChildAge] = useState("");
-	const [childTeamId, setChildTeamId] = useState<string>("");
+	const [childBirthYear, setChildBirthYear] = useState("");
 
-	// Modale wyboru zespołów
-	const [teamModalVisible, setTeamModalVisible] = useState(false);
-	const [childTeamModalVisible, setChildTeamModalVisible] = useState(false);
 	const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
 
-	const handleChildAgeChange = (val: string) => {
-		setChildAge(val);
-		const calculatedAge = getAgeFromInput(val);
-		if (calculatedAge !== null && teams.length > 0) {
-			const matchedTeamId = findTeamIdByAge(calculatedAge, teams);
-			if (matchedTeamId) {
-				setChildTeamId(matchedTeamId.toString());
-			}
-		}
-	};
+	const validPlayerBirthYear = useMemo(
+		() => parseBirthYear(playerBirthYear, 4, 100),
+		[playerBirthYear],
+	);
+	const validChildBirthYear = useMemo(
+		() => parseBirthYear(childBirthYear, 3, 18),
+		[childBirthYear],
+	);
+	const suggestedPlayerTeam = useMemo(() => {
+		if (validPlayerBirthYear === null) return null;
+		const teamId = findTeamIdByBirthYear(validPlayerBirthYear, teams);
+		return teams.find((team) => team.id === teamId) ?? null;
+	}, [teams, validPlayerBirthYear]);
+	const suggestedChildTeam = useMemo(() => {
+		if (validChildBirthYear === null) return null;
+		const teamId = findTeamIdByBirthYear(validChildBirthYear, teams);
+		return teams.find((team) => team.id === teamId) ?? null;
+	}, [teams, validChildBirthYear]);
 
 	useEffect(() => {
 		if (profile?.role) {
@@ -54,40 +61,28 @@ export default function CompleteProfileScreen() {
 	}, [profile]);
 
 	useEffect(() => {
-		fetchTeams();
-	}, []);
+		let mounted = true;
 
-	const sortTeamsOrdered = (teamsList: Team[]) => {
-		return [...teamsList].sort((a, b) => {
-			const nameA = a.name.toLowerCase();
-			const nameB = b.name.toLowerCase();
-			const isSeniorA = nameA.includes("senior") || nameA.includes("pierwszy") || nameA.includes("i zespół");
-			const isSeniorB = nameB.includes("senior") || nameB.includes("pierwszy") || nameB.includes("i zespół");
-			if (isSeniorA && !isSeniorB) return -1;
-			if (!isSeniorA && isSeniorB) return 1;
-			const matchA = nameA.match(/u-?(\d+)/i);
-			const matchB = nameB.match(/u-?(\d+)/i);
-			if (matchA && matchB) return parseInt(matchB[1]) - parseInt(matchA[1]);
-			if (matchA && !matchB) return -1;
-			if (!matchA && matchB) return 1;
-			return nameA.localeCompare(nameB, "pl");
-		});
-	};
-
-	const fetchTeams = async () => {
-		try {
-			const { data, error: err } = await supabase.from("teams").select("*");
-			if (err) throw err;
-			const sorted = sortTeamsOrdered(data || []);
-			setTeams(sorted);
-			if (sorted.length > 0) {
-				setSelectedTeamId(sorted[0].id.toString());
-				setChildTeamId(sorted[0].id.toString());
+		const fetchTeams = async () => {
+			try {
+				const { data, error: err } = await supabase
+					.from("registration_teams")
+					.select("id, name");
+				if (err) throw err;
+				if (mounted) {
+					setTeams(data || []);
+				}
+			} catch (err) {
+				console.error("Error fetching teams:", err);
 			}
-		} catch (err) {
-			console.error("Error fetching teams:", err);
-		}
-	};
+		};
+
+		void fetchTeams();
+
+		return () => {
+			mounted = false;
+		};
+	}, []);
 
 	const handleSaveProfile = async () => {
 		if (!user) return;
@@ -96,18 +91,14 @@ export default function CompleteProfileScreen() {
 			return;
 		}
 
-		if (selectedRole === "player" && !selectedTeamId) {
-			setError("Proszę wybrać zespół");
+		if (selectedRole === "player" && validPlayerBirthYear === null) {
+			setError("Proszę podać prawidłowy rok urodzenia");
 			return;
 		}
 
 		if (selectedRole === "parent") {
-			if (!childFirstName.trim() || !childLastName.trim() || !childAge.trim()) {
-				setError("Proszę podać imię, nazwisko oraz wiek dziecka");
-				return;
-			}
-			if (!childTeamId) {
-				setError("Nie udało się przypisać zespołu dla podanego wieku dziecka.");
+			if (!childFirstName.trim() || !childLastName.trim() || validChildBirthYear === null) {
+				setError("Proszę podać imię, nazwisko oraz prawidłowy rok urodzenia dziecka");
 				return;
 			}
 		}
@@ -121,57 +112,18 @@ export default function CompleteProfileScreen() {
 		setError("");
 
 		try {
-			// 1. Utwórz lub zaktualizuj profil głównego użytkownika (upsert)
-			const upsertPayload: any = {
-				id: user.id,
-				first_name: firstName.trim(),
-				last_name: lastName.trim(),
-				role: selectedRole,
-				email: user?.email || profile?.email || null,
-				team_id: selectedRole === "player" ? parseInt(selectedTeamId) : (selectedRole === "parent" && childTeamId ? parseInt(childTeamId) : null),
-				child_first_name: selectedRole === "parent" ? childFirstName.trim() : null,
-				child_last_name: selectedRole === "parent" ? childLastName.trim() : null,
-				child_age: selectedRole === "parent" && childAge ? parseInt(childAge) : null,
-			};
-
-			const { error: profileErr } = await supabase
-				.from("profiles")
-				.upsert(upsertPayload);
+			const { error: profileErr } = await supabase.rpc("complete_user_profile", {
+				p_first_name: firstName.trim(),
+				p_last_name: lastName.trim(),
+				p_role: selectedRole,
+				p_birth_year: selectedRole === "player" ? validPlayerBirthYear : null,
+				p_child_first_name: selectedRole === "parent" ? childFirstName.trim() : null,
+				p_child_last_name: selectedRole === "parent" ? childLastName.trim() : null,
+				p_child_birth_year: selectedRole === "parent" ? validChildBirthYear : null,
+				p_privacy_accepted: acceptedPrivacy,
+			});
 
 			if (profileErr) throw profileErr;
-
-			// 2. Jeśli to rodzic, stwórz profil dziecka i relację parent_children
-			if (selectedRole === "parent") {
-				const { data: childProfile, error: childErr } = await supabase
-					.from("profiles")
-					.insert([
-						{
-							first_name: childFirstName.trim(),
-							last_name: childLastName.trim(),
-							age: childAge ? parseInt(childAge) : null,
-							role: "player",
-							team_id: parseInt(childTeamId),
-						},
-					])
-					.select()
-					.single();
-
-				if (childErr) throw childErr;
-
-				// Powiąż rodzica z dzieckiem
-				if (childProfile) {
-					const { error: relErr } = await supabase
-						.from("parent_children")
-						.insert([
-							{
-								parent_id: user.id,
-								child_id: childProfile.id,
-							},
-						]);
-
-					if (relErr) throw relErr;
-				}
-			}
 
 			await refreshProfile();
 			if (router.canDismiss()) {
@@ -290,18 +242,28 @@ export default function CompleteProfileScreen() {
 
 						{selectedRole === "player" && (
 							<View style={styles.roleSubSection}>
-								<Text style={styles.fieldLabel}>Twój zespół:</Text>
-								<TouchableOpacity
-									style={styles.dropdownSelector}
-									activeOpacity={0.8}
-									onPress={() => setTeamModalVisible(true)}
-								>
+								<TextInput
+									label="Rok urodzenia"
+									value={playerBirthYear}
+									onChangeText={(value) => setPlayerBirthYear(value.replace(/[^0-9]/g, ""))}
+									keyboardType="numeric"
+									mode="outlined"
+									style={styles.input}
+									outlineColor={COLORS.border}
+									activeOutlineColor={COLORS.primary}
+									textColor={COLORS.textDark}
+									left={<TextInput.Icon icon="calendar-account" color={COLORS.primary} />}
+								/>
+								<Text style={styles.fieldLabel}>Sugerowana grupa:</Text>
+								<View style={[styles.dropdownSelector, styles.disabledSelector]}>
 									<MaterialIcons name="groups" size={22} color={COLORS.primary} />
 									<Text style={styles.dropdownSelectorText}>
-										{teams.find((t) => t.id.toString() === selectedTeamId)?.name || "Wybierz zespół"}
+										{suggestedPlayerTeam?.name ?? "Grupę zweryfikuje administrator"}
 									</Text>
-									<MaterialIcons name="arrow-drop-down" size={26} color={COLORS.textLight} />
-								</TouchableOpacity>
+								</View>
+								<Text style={styles.lockHint}>
+									To sugestia. Przypisanie zatwierdza administrator.
+								</Text>
 							</View>
 						)}
 
@@ -331,9 +293,9 @@ export default function CompleteProfileScreen() {
 									left={<TextInput.Icon icon="account-child" color={COLORS.primary} />}
 								/>
 								<TextInput
-									label="Wiek lub rok urodzenia (np. 10 lub 2016)"
-									value={childAge}
-									onChangeText={handleChildAgeChange}
+									label="Rok urodzenia dziecka"
+									value={childBirthYear}
+									onChangeText={(value) => setChildBirthYear(value.replace(/[^0-9]/g, ""))}
 									keyboardType="numeric"
 									mode="outlined"
 									style={styles.input}
@@ -343,15 +305,15 @@ export default function CompleteProfileScreen() {
 									left={<TextInput.Icon icon="calendar-clock" color={COLORS.primary} />}
 								/>
 
-								<Text style={styles.fieldLabel}>Przypisany zespół dziecka (automatyczny wg wieku):</Text>
+								<Text style={styles.fieldLabel}>Sugerowana grupa dziecka:</Text>
 								<View style={[styles.dropdownSelector, styles.disabledSelector]}>
 									<MaterialCommunityIcons name="lock-outline" size={22} color={COLORS.primary} />
 									<Text style={styles.dropdownSelectorText}>
-										{teams.find((t) => t.id.toString() === childTeamId)?.name || "Wpisz wiek dziecka powyżej"}
+										{suggestedChildTeam?.name ?? "Grupę zweryfikuje administrator"}
 									</Text>
 								</View>
 								<Text style={styles.lockHint}>
-									* Zespół przydzielany jest automatycznie na podstawie wieku. Zmiany grupy dokonuje wyłącznie Administrator.
+									To sugestia. Przypisanie zatwierdza administrator.
 								</Text>
 
 								<View style={styles.multiChildHintBox}>
@@ -426,79 +388,6 @@ export default function CompleteProfileScreen() {
 				</Card>
 			</ScrollView>
 
-			{/* Modal Wyboru Zespołu dla Zawodnika */}
-			<Portal>
-				<Dialog
-					visible={teamModalVisible}
-					onDismiss={() => setTeamModalVisible(false)}
-					style={styles.dialogContainer}
-				>
-					<Dialog.Title style={styles.dialogTitle}>Wybierz swój zespół</Dialog.Title>
-					<Dialog.Content style={{ paddingHorizontal: 16 }}>
-						<ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
-							{teams.map((t) => {
-								const isSelected = selectedTeamId === t.id.toString();
-								return (
-									<TouchableOpacity
-										key={t.id}
-										style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-										onPress={() => {
-											setSelectedTeamId(t.id.toString());
-											setTeamModalVisible(false);
-										}}
-									>
-										<MaterialIcons name="group" size={20} color={isSelected ? COLORS.primary : COLORS.textLight} />
-										<Text style={[styles.dropdownOptionText, isSelected && styles.dropdownOptionTextActive]}>
-											{t.name}
-										</Text>
-										{isSelected && <MaterialIcons name="check" size={20} color={COLORS.primary} />}
-									</TouchableOpacity>
-								);
-							})}
-						</ScrollView>
-					</Dialog.Content>
-					<Dialog.Actions>
-						<Button onPress={() => setTeamModalVisible(false)}>Zamknij</Button>
-					</Dialog.Actions>
-				</Dialog>
-			</Portal>
-
-			{/* Modal Wyboru Zespołu dla Dziecka */}
-			<Portal>
-				<Dialog
-					visible={childTeamModalVisible}
-					onDismiss={() => setChildTeamModalVisible(false)}
-					style={styles.dialogContainer}
-				>
-					<Dialog.Title style={styles.dialogTitle}>Wybierz zespół dziecka</Dialog.Title>
-					<Dialog.Content style={{ paddingHorizontal: 16 }}>
-						<ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
-							{teams.map((t) => {
-								const isSelected = childTeamId === t.id.toString();
-								return (
-									<TouchableOpacity
-										key={t.id}
-										style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-										onPress={() => {
-											setChildTeamId(t.id.toString());
-											setChildTeamModalVisible(false);
-										}}
-									>
-										<MaterialIcons name="group" size={20} color={isSelected ? COLORS.primary : COLORS.textLight} />
-										<Text style={[styles.dropdownOptionText, isSelected && styles.dropdownOptionTextActive]}>
-											{t.name}
-										</Text>
-										{isSelected && <MaterialIcons name="check" size={20} color={COLORS.primary} />}
-									</TouchableOpacity>
-								);
-							})}
-						</ScrollView>
-					</Dialog.Content>
-					<Dialog.Actions>
-						<Button onPress={() => setChildTeamModalVisible(false)}>Zamknij</Button>
-					</Dialog.Actions>
-				</Dialog>
-			</Portal>
 		</ImageBackground>
 	);
 }

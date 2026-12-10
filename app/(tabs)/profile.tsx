@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -35,7 +36,10 @@ import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
-import { findTeamIdByAge, getAgeFromInput } from "../../constants/teams";
+import {
+  findTeamIdByBirthYear,
+  parseBirthYear,
+} from "../../constants/teams";
 import {
   SponsorsFullModal,
   useSponsors,
@@ -120,23 +124,20 @@ export default function ProfileScreen() {
   const { sponsors } = useSponsors();
   const [sponsorsModalVisible, setSponsorsModalVisible] = useState(false);
   const [addChildModalVisible, setAddChildModalVisible] = useState(false);
-  const [teamModalVisible, setTeamModalVisible] = useState(false);
   const [newChildFirstName, setNewChildFirstName] = useState("");
   const [newChildLastName, setNewChildLastName] = useState("");
-  const [newChildAge, setNewChildAge] = useState("");
-  const [newChildTeamId, setNewChildTeamId] = useState("");
+  const [newChildBirthYear, setNewChildBirthYear] = useState("");
   const [addChildLoading, setAddChildLoading] = useState(false);
 
-  const handleNewChildAgeChange = (val: string) => {
-    setNewChildAge(val);
-    const calculatedAge = getAgeFromInput(val);
-    if (calculatedAge !== null && teamsList.length > 0) {
-      const matchedTeamId = findTeamIdByAge(calculatedAge, teamsList);
-      if (matchedTeamId) {
-        setNewChildTeamId(matchedTeamId.toString());
-      }
-    }
-  };
+  const validNewChildBirthYear = useMemo(
+    () => parseBirthYear(newChildBirthYear, 3, 18),
+    [newChildBirthYear],
+  );
+  const suggestedNewChildTeam = useMemo(() => {
+    if (validNewChildBirthYear === null) return null;
+    const teamId = findTeamIdByBirthYear(validNewChildBirthYear, teamsList);
+    return teamsList.find((team) => team.id === teamId) ?? null;
+  }, [teamsList, validNewChildBirthYear]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] =
@@ -213,11 +214,10 @@ export default function ProfileScreen() {
           );
         }
         if (profile.role === "parent") {
-          const { data: teamsData } = await supabase.from("teams").select("*");
+          const { data: teamsData } = await supabase
+            .from("registration_teams")
+            .select("id, name");
           setTeamsList(teamsData || []);
-          if (teamsData && teamsData.length > 0 && !newChildTeamId) {
-            setNewChildTeamId(teamsData[0].id.toString());
-          }
 
           const { data: rels, error: relErr } = await supabase
             .from("parent_children")
@@ -238,7 +238,14 @@ export default function ProfileScreen() {
                 id: "single_child",
                 first_name: profile.child_first_name,
                 last_name: profile.child_last_name || "",
-                teams: profile.team_id ? { name: teamName } : null,
+                teams: profile.team_id
+                  ? {
+                      name:
+                        teamsData?.find(
+                          (team) => team.id === profile.team_id,
+                        )?.name ?? "Grupę zweryfikuje administrator",
+                    }
+                  : null,
               },
             ]);
           } else {
@@ -285,47 +292,31 @@ export default function ProfileScreen() {
 
   const handleAddChild = async () => {
     if (!profile) return;
-    if (!newChildFirstName.trim() || !newChildLastName.trim() || !newChildTeamId) {
-      Alert.alert("Błąd", "Wypełnij imię, nazwisko oraz wybierz zespół dziecka");
+    if (
+      !newChildFirstName.trim() ||
+      !newChildLastName.trim() ||
+      validNewChildBirthYear === null
+    ) {
+      Alert.alert("Błąd", "Wypełnij imię, nazwisko oraz prawidłowy rok urodzenia dziecka");
       return;
     }
 
     setAddChildLoading(true);
     try {
-      const { data: childProfile, error: childErr } = await supabase
-        .from("profiles")
-        .insert([
-          {
-            first_name: newChildFirstName.trim(),
-            last_name: newChildLastName.trim(),
-            age: newChildAge ? parseInt(newChildAge) : null,
-            role: "player",
-            team_id: parseInt(newChildTeamId),
-          },
-        ])
-        .select()
-        .single();
+      const { error: childErr } = await supabase.rpc("add_child_profile", {
+        p_first_name: newChildFirstName.trim(),
+        p_last_name: newChildLastName.trim(),
+        p_birth_year: validNewChildBirthYear,
+      });
 
       if (childErr) throw childErr;
-
-      if (childProfile) {
-        const { error: relErr } = await supabase
-          .from("parent_children")
-          .insert([
-            {
-              parent_id: profile.id,
-              child_id: childProfile.id,
-            },
-          ]);
-        if (relErr) throw relErr;
-      }
 
       setAddChildModalVisible(false);
       setNewChildFirstName("");
       setNewChildLastName("");
-      setNewChildAge("");
+      setNewChildBirthYear("");
       await loadProfileDetails(false);
-      Alert.alert("Sukces", "Dziecko zostało pomyślnie dodane do zespołu!");
+      Alert.alert("Sukces", "Dziecko zostało dodane. Grupę potwierdzi administrator.");
     } catch (err: any) {
       console.error("Error adding child:", err);
       Alert.alert("Błąd", err.message || "Nie udało się dodać dziecka");
@@ -592,7 +583,11 @@ export default function ProfileScreen() {
                     key={kid.id}
                     icon="account-child-outline"
                     label={`${kid.first_name} ${kid.last_name}`}
-                    value={kid.teams?.name ? `Zespół: ${kid.teams.name}` : "Brak zespołu"}
+                    value={
+                      kid.teams?.name
+                        ? `Sugerowana grupa: ${kid.teams.name}`
+                        : "Grupę zweryfikuje administrator"
+                    }
                     last={idx === childrenList.length - 1}
                   />
                 ))
@@ -835,9 +830,11 @@ export default function ProfileScreen() {
                 textColor={COLORS.textDark}
               />
               <TextInput
-                label="Wiek lub rok urodzenia (np. 10 lub 2016)"
-                value={newChildAge}
-                onChangeText={handleNewChildAgeChange}
+                label="Rok urodzenia dziecka"
+                value={newChildBirthYear}
+                onChangeText={(value) =>
+                  setNewChildBirthYear(value.replace(/[^0-9]/g, ""))
+                }
                 keyboardType="numeric"
                 mode="outlined"
                 style={{ marginBottom: 14, backgroundColor: COLORS.white }}
@@ -847,7 +844,7 @@ export default function ProfileScreen() {
               />
 
               <Text style={{ fontFamily: FONTS.semiBold, fontSize: 13, color: COLORS.textDark, marginBottom: 4 }}>
-                Przypisany zespół dziecka (automatyczny wg wieku):
+                Sugerowana grupa dziecka:
               </Text>
               <View
                 style={{
@@ -863,11 +860,11 @@ export default function ProfileScreen() {
               >
                 <MaterialCommunityIcons name="lock-outline" size={20} color={COLORS.primary} />
                 <Text style={{ flex: 1, marginLeft: 10, fontFamily: FONTS.semiBold, fontSize: 14, color: COLORS.textDark }}>
-                  {teamsList.find((t) => t.id.toString() === newChildTeamId)?.name || "Wpisz wiek dziecka powyżej"}
+                  {suggestedNewChildTeam?.name ?? "Grupę zweryfikuje administrator"}
                 </Text>
               </View>
               <Text style={{ fontSize: 11, color: COLORS.textLight, marginTop: 4, fontFamily: FONTS.regular, fontStyle: "italic" }}>
-                * Zespół przydzielany jest automatycznie na podstawie wieku. Zmiany grupy dokonuje wyłącznie Administrator.
+                To sugestia. Przypisanie zatwierdza administrator.
               </Text>
             </ScrollView>
           </Dialog.Content>
@@ -886,57 +883,6 @@ export default function ProfileScreen() {
         </Dialog>
       </Portal>
 
-      {/* Modal Wyboru Zespołu w Profilu */}
-      <Portal>
-        <Dialog
-          visible={teamModalVisible}
-          onDismiss={() => setTeamModalVisible(false)}
-          style={{ backgroundColor: COLORS.white, borderRadius: 16 }}
-        >
-          <Dialog.Title style={{ fontFamily: FONTS.bold, color: COLORS.primary, fontSize: 18 }}>
-            Wybierz zespół
-          </Dialog.Title>
-          <Dialog.Content style={{ paddingHorizontal: 16 }}>
-            <ScrollView style={{ maxHeight: 280 }}>
-              {teamsList.map((t) => {
-                const isSelected = newChildTeamId === t.id.toString();
-                return (
-                  <Pressable
-                    key={t.id}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      paddingVertical: 12,
-                      paddingHorizontal: 12,
-                      borderRadius: 8,
-                      backgroundColor: isSelected ? COLORS.primaryLight : "transparent",
-                    }}
-                    onPress={() => {
-                      setNewChildTeamId(t.id.toString());
-                      setTeamModalVisible(false);
-                    }}
-                  >
-                    <Text
-                      style={{
-                        flex: 1,
-                        fontSize: 14,
-                        fontFamily: isSelected ? FONTS.bold : FONTS.regular,
-                        color: isSelected ? COLORS.primary : COLORS.textDark,
-                      }}
-                    >
-                      {t.name}
-                    </Text>
-                    {isSelected && <MaterialCommunityIcons name="check" size={20} color={COLORS.primary} />}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setTeamModalVisible(false)}>Zamknij</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
     </View>
   );
 }

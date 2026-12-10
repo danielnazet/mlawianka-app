@@ -88,7 +88,11 @@ export default function ManageCoachesScreen() {
 			router.replace("/profile");
 			return;
 		}
-		loadData();
+		const loadTimer = setTimeout(() => {
+			void loadData();
+		}, 0);
+
+		return () => clearTimeout(loadTimer);
 	}, [profile]);
 
 	const pickAvatar = async (type: "add" | "edit") => {
@@ -231,6 +235,12 @@ export default function ManageCoachesScreen() {
 
 			if (signUpError) throw signUpError;
 			if (!signUpData.user) throw new Error("Brak danych użytkownika po rejestracji");
+
+			const { error: roleError } = await supabase.rpc("set_profile_role_as_admin", {
+				p_profile_id: signUpData.user.id,
+				p_role: "coach",
+			});
+			if (roleError) throw roleError;
 
 			// Automatycznie aktywujemy e-mail nowego trenera w bazie (bez potrzeby klikania linku)
 			const { error: confirmError } = await supabase.rpc("confirm_user_email", {
