@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { View, StyleSheet, ScrollView, ImageBackground, Image, TouchableOpacity } from "react-native";
 import { Text, TextInput, Button, Card, Checkbox } from "react-native-paper";
 import { router } from "expo-router";
-import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
@@ -22,29 +22,16 @@ export default function CompleteProfileScreen() {
 
 	const [firstName, setFirstName] = useState(profile?.first_name || user?.user_metadata?.full_name?.split(" ")[0] || "");
 	const [lastName, setLastName] = useState(profile?.last_name || user?.user_metadata?.full_name?.split(" ").slice(1).join(" ") || "");
-	const [selectedRole, setSelectedRole] = useState<"player" | "parent" | "fan">("player");
-	const [playerBirthYear, setPlayerBirthYear] = useState("");
-
-	// Dane dziecka dla rodzica
 	const [childFirstName, setChildFirstName] = useState("");
 	const [childLastName, setChildLastName] = useState("");
 	const [childBirthYear, setChildBirthYear] = useState("");
 
 	const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
 
-	const validPlayerBirthYear = useMemo(
-		() => parseBirthYear(playerBirthYear, 4, 100),
-		[playerBirthYear],
-	);
 	const validChildBirthYear = useMemo(
 		() => parseBirthYear(childBirthYear, 3, 18),
 		[childBirthYear],
 	);
-	const suggestedPlayerTeam = useMemo(() => {
-		if (validPlayerBirthYear === null) return null;
-		const teamId = findTeamIdByBirthYear(validPlayerBirthYear, teams);
-		return teams.find((team) => team.id === teamId) ?? null;
-	}, [teams, validPlayerBirthYear]);
 	const suggestedChildTeam = useMemo(() => {
 		if (validChildBirthYear === null) return null;
 		const teamId = findTeamIdByBirthYear(validChildBirthYear, teams);
@@ -91,16 +78,9 @@ export default function CompleteProfileScreen() {
 			return;
 		}
 
-		if (selectedRole === "player" && validPlayerBirthYear === null) {
-			setError("Proszę podać prawidłowy rok urodzenia");
+		if (!childFirstName.trim() || !childLastName.trim() || validChildBirthYear === null) {
+			setError("Proszę podać imię, nazwisko oraz prawidłowy rok urodzenia dziecka");
 			return;
-		}
-
-		if (selectedRole === "parent") {
-			if (!childFirstName.trim() || !childLastName.trim() || validChildBirthYear === null) {
-				setError("Proszę podać imię, nazwisko oraz prawidłowy rok urodzenia dziecka");
-				return;
-			}
 		}
 
 		if (!acceptedPrivacy) {
@@ -115,11 +95,9 @@ export default function CompleteProfileScreen() {
 			const { error: profileErr } = await supabase.rpc("complete_user_profile", {
 				p_first_name: firstName.trim(),
 				p_last_name: lastName.trim(),
-				p_role: selectedRole,
-				p_birth_year: selectedRole === "player" ? validPlayerBirthYear : null,
-				p_child_first_name: selectedRole === "parent" ? childFirstName.trim() : null,
-				p_child_last_name: selectedRole === "parent" ? childLastName.trim() : null,
-				p_child_birth_year: selectedRole === "parent" ? validChildBirthYear : null,
+				p_child_first_name: childFirstName.trim(),
+				p_child_last_name: childLastName.trim(),
+				p_child_birth_year: validChildBirthYear,
 				p_privacy_accepted: acceptedPrivacy,
 			});
 
@@ -151,9 +129,9 @@ export default function CompleteProfileScreen() {
 			>
 				<View style={styles.header}>
 					<Image source={require("../assets/logo_gks.png")} style={styles.logo} />
-					<Text style={styles.title}>Dokończ rejestrację</Text>
+					<Text style={styles.title}>Dokończ konto rodzica</Text>
 					<Text style={styles.subtitle}>
-						Witaj w klubie GKS Strzegowo! Uzupełnij profil, aby uzyskać dostęp do aplikacji.
+						Uzupełnij dane opiekuna i pierwszego dziecka, aby powiązać profil dziecka z Twoim kontem.
 					</Text>
 				</View>
 
@@ -183,94 +161,9 @@ export default function CompleteProfileScreen() {
 							left={<TextInput.Icon icon="account" color={COLORS.primary} />}
 						/>
 
-						<Text style={styles.sectionTitle}>Wybierz swoją rolę w klubie</Text>
-						<View style={styles.roleSelectionRow}>
-							<TouchableOpacity
-								activeOpacity={0.85}
-								style={[styles.roleCard, selectedRole === "player" && styles.roleCardActive]}
-								onPress={() => setSelectedRole("player")}
-							>
-								<MaterialCommunityIcons
-									name="soccer"
-									size={26}
-									color={selectedRole === "player" ? COLORS.white : COLORS.primary}
-								/>
-								<Text style={[styles.roleCardTitle, selectedRole === "player" && styles.roleCardTitleActive]}>
-									Zawodnik
-								</Text>
-								<Text style={[styles.roleCardSub, selectedRole === "player" && styles.roleCardSubActive]}>
-									Gram w zespole
-								</Text>
-							</TouchableOpacity>
-
-							<TouchableOpacity
-								activeOpacity={0.85}
-								style={[styles.roleCard, selectedRole === "parent" && styles.roleCardActive]}
-								onPress={() => setSelectedRole("parent")}
-							>
-								<MaterialCommunityIcons
-									name="human-male-child"
-									size={26}
-									color={selectedRole === "parent" ? COLORS.white : COLORS.primary}
-								/>
-								<Text style={[styles.roleCardTitle, selectedRole === "parent" && styles.roleCardTitleActive]}>
-									Rodzic
-								</Text>
-								<Text style={[styles.roleCardSub, selectedRole === "parent" && styles.roleCardSubActive]}>
-									Mam dziecko w klubie
-								</Text>
-							</TouchableOpacity>
-
-							<TouchableOpacity
-								activeOpacity={0.85}
-								style={[styles.roleCard, selectedRole === "fan" && styles.roleCardActive]}
-								onPress={() => setSelectedRole("fan")}
-							>
-								<MaterialCommunityIcons
-									name="bullhorn"
-									size={26}
-									color={selectedRole === "fan" ? COLORS.white : COLORS.primary}
-								/>
-								<Text style={[styles.roleCardTitle, selectedRole === "fan" && styles.roleCardTitleActive]}>
-									Kibic
-								</Text>
-								<Text style={[styles.roleCardSub, selectedRole === "fan" && styles.roleCardSubActive]}>
-									Kibicuję GKS
-								</Text>
-							</TouchableOpacity>
-						</View>
-
-						{selectedRole === "player" && (
-							<View style={styles.roleSubSection}>
-								<TextInput
-									label="Rok urodzenia"
-									value={playerBirthYear}
-									onChangeText={(value) => setPlayerBirthYear(value.replace(/[^0-9]/g, ""))}
-									keyboardType="numeric"
-									mode="outlined"
-									style={styles.input}
-									outlineColor={COLORS.border}
-									activeOutlineColor={COLORS.primary}
-									textColor={COLORS.textDark}
-									left={<TextInput.Icon icon="calendar-account" color={COLORS.primary} />}
-								/>
-								<Text style={styles.fieldLabel}>Sugerowana grupa:</Text>
-								<View style={[styles.dropdownSelector, styles.disabledSelector]}>
-									<MaterialIcons name="groups" size={22} color={COLORS.primary} />
-									<Text style={styles.dropdownSelectorText}>
-										{suggestedPlayerTeam?.name ?? "Grupę zweryfikuje administrator"}
-									</Text>
-								</View>
-								<Text style={styles.lockHint}>
-									To sugestia. Przypisanie zatwierdza administrator.
-								</Text>
-							</View>
-						)}
-
-						{selectedRole === "parent" && (
-							<View style={styles.roleSubSection}>
-								<Text style={styles.sectionTitle}>Dane Twojego dziecka</Text>
-								<TextInput
+						<View style={styles.roleSubSection}>
+							<Text style={styles.sectionTitle}>Dane Twojego dziecka</Text>
+							<TextInput
 									label="Imię dziecka"
 									value={childFirstName}
 									onChangeText={setChildFirstName}
@@ -280,8 +173,8 @@ export default function CompleteProfileScreen() {
 									activeOutlineColor={COLORS.primary}
 									textColor={COLORS.textDark}
 									left={<TextInput.Icon icon="account-child" color={COLORS.primary} />}
-								/>
-								<TextInput
+							/>
+							<TextInput
 									label="Nazwisko dziecka"
 									value={childLastName}
 									onChangeText={setChildLastName}
@@ -291,8 +184,8 @@ export default function CompleteProfileScreen() {
 									activeOutlineColor={COLORS.primary}
 									textColor={COLORS.textDark}
 									left={<TextInput.Icon icon="account-child" color={COLORS.primary} />}
-								/>
-								<TextInput
+							/>
+							<TextInput
 									label="Rok urodzenia dziecka"
 									value={childBirthYear}
 									onChangeText={(value) => setChildBirthYear(value.replace(/[^0-9]/g, ""))}
@@ -303,46 +196,29 @@ export default function CompleteProfileScreen() {
 									activeOutlineColor={COLORS.primary}
 									textColor={COLORS.textDark}
 									left={<TextInput.Icon icon="calendar-clock" color={COLORS.primary} />}
-								/>
+							/>
 
-								<Text style={styles.fieldLabel}>Sugerowana grupa dziecka:</Text>
-								<View style={[styles.dropdownSelector, styles.disabledSelector]}>
-									<MaterialCommunityIcons name="lock-outline" size={22} color={COLORS.primary} />
-									<Text style={styles.dropdownSelectorText}>
-										{suggestedChildTeam?.name ?? "Grupę zweryfikuje administrator"}
+							<Text style={styles.fieldLabel}>Sugerowana grupa dziecka:</Text>
+							<View style={[styles.dropdownSelector, styles.disabledSelector]}>
+								<MaterialCommunityIcons name="lock-outline" size={22} color={COLORS.primary} />
+								<Text style={styles.dropdownSelectorText}>
+									{suggestedChildTeam?.name ?? "Grupę zweryfikuje administrator"}
+								</Text>
+							</View>
+							<Text style={styles.lockHint}>
+								To sugestia. Przypisanie zatwierdza administrator.
+							</Text>
+
+							<View style={styles.multiChildHintBox}>
+								<MaterialCommunityIcons name="information-outline" size={22} color={COLORS.primary} style={{ marginRight: 10 }} />
+								<View style={{ flex: 1 }}>
+									<Text style={styles.multiChildHintTitle}>Masz więcej niż jedno dziecko w klubie?</Text>
+									<Text style={styles.multiChildHintSub}>
+										Wpisz powyżej dane pierwszego dziecka. Drugie i kolejne dziecko bez problemu dodasz w dowolnym momencie w zakładce <Text style={{ fontFamily: FONTS.bold }}>Profil</Text>!
 									</Text>
 								</View>
-								<Text style={styles.lockHint}>
-									To sugestia. Przypisanie zatwierdza administrator.
-								</Text>
-
-								<View style={styles.multiChildHintBox}>
-									<MaterialCommunityIcons name="information-outline" size={22} color={COLORS.primary} style={{ marginRight: 10 }} />
-									<View style={{ flex: 1 }}>
-										<Text style={styles.multiChildHintTitle}>Masz więcej niż jedno dziecko w klubie?</Text>
-										<Text style={styles.multiChildHintSub}>
-											Wpisz powyżej dane pierwszego dziecka. Drugie i kolejne dziecko bez problemu dodasz w dowolnym momencie w zakładce <Text style={{ fontFamily: FONTS.bold }}>Profil</Text>!
-										</Text>
-									</View>
-								</View>
 							</View>
-						)}
-
-						{selectedRole === "fan" && (
-							<View style={styles.roleSubSection}>
-								<Card style={styles.fanNoticeCard}>
-									<Card.Content style={{ flexDirection: "row", alignItems: "center" }}>
-										<MaterialCommunityIcons name="bullhorn-outline" size={32} color={COLORS.primary} style={{ marginRight: 12 }} />
-										<View style={{ flex: 1 }}>
-											<Text style={styles.fanNoticeTitle}>Profil Kibica i Sympatyka</Text>
-											<Text style={styles.fanNoticeSub}>
-												Będziesz mieć natychmiastowy dostęp do aktualności klubowych, tabeli oraz terminarza meczów Seniorów!
-											</Text>
-										</View>
-									</Card.Content>
-								</Card>
-							</View>
-						)}
+						</View>
 
 						<TouchableOpacity
 							activeOpacity={0.85}
@@ -457,49 +333,6 @@ const styles = StyleSheet.create({
 		marginBottom: 12,
 		backgroundColor: COLORS.white,
 	},
-	roleSelectionRow: {
-		flexDirection: "row",
-		gap: 12,
-		marginBottom: 16,
-	},
-	roleCard: {
-		flex: 1,
-		backgroundColor: "#F8FAFC",
-		borderWidth: 1,
-		borderColor: COLORS.border,
-		borderRadius: 14,
-		paddingVertical: 14,
-		paddingHorizontal: 8,
-		alignItems: "center",
-	},
-	roleCardActive: {
-		backgroundColor: COLORS.primary,
-		borderColor: COLORS.primary,
-		elevation: 3,
-		shadowColor: COLORS.primary,
-		shadowOffset: { width: 0, height: 2 },
-		shadowOpacity: 0.2,
-		shadowRadius: 4,
-	},
-	roleCardTitle: {
-		fontFamily: FONTS.bold,
-		fontSize: 14,
-		color: COLORS.textDark,
-		marginTop: 6,
-	},
-	roleCardTitleActive: {
-		color: COLORS.white,
-	},
-	roleCardSub: {
-		fontFamily: FONTS.regular,
-		fontSize: 11,
-		color: COLORS.textLight,
-		marginTop: 2,
-		textAlign: "center",
-	},
-	roleCardSubActive: {
-		color: "rgba(255,255,255,0.85)",
-	},
 	roleSubSection: {
 		marginTop: 4,
 	},
@@ -533,25 +366,6 @@ const styles = StyleSheet.create({
 		marginTop: -8,
 		marginBottom: 12,
 		fontStyle: "italic",
-	},
-	fanNoticeCard: {
-		backgroundColor: COLORS.primaryLight,
-		borderRadius: 14,
-		marginVertical: 12,
-		borderWidth: 1,
-		borderColor: COLORS.primary,
-	},
-	fanNoticeTitle: {
-		fontSize: 14,
-		fontFamily: FONTS.bold,
-		color: COLORS.primary,
-		marginBottom: 2,
-	},
-	fanNoticeSub: {
-		fontSize: 12,
-		fontFamily: FONTS.regular,
-		color: COLORS.textDark,
-		lineHeight: 16,
 	},
 	multiChildHintBox: {
 		backgroundColor: "#F0F7FF",

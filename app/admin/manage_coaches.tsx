@@ -220,14 +220,28 @@ export default function ManageCoachesScreen() {
 				}
 			});
 
+			const normalizedEmail = coachEmail.trim().toLowerCase();
+			const { data: staffSignupToken, error: tokenError } = await supabase.rpc(
+				"prepare_staff_signup",
+				{
+					p_email: normalizedEmail,
+					p_role: "coach",
+				},
+			);
+			if (tokenError || !staffSignupToken) {
+				throw tokenError || new Error("Nie udało się przygotować konta trenera");
+			}
+
 			const { data: signUpData, error: signUpError } = await tempClient.auth.signUp({
-				email: coachEmail.trim().toLowerCase(),
+				email: normalizedEmail,
 				password: coachPassword,
 				options: {
 					data: {
 						first_name: coachFirstName.trim(),
 						last_name: coachLastName.trim(),
 						role: "coach",
+						staff_signup_token: staffSignupToken,
+						avatar_url: uploadedUrl,
 						privacy_accepted: true,
 					}
 				}
@@ -235,30 +249,9 @@ export default function ManageCoachesScreen() {
 
 			if (signUpError) throw signUpError;
 			if (!signUpData.user) throw new Error("Brak danych użytkownika po rejestracji");
-
-			const { error: roleError } = await supabase.rpc("set_profile_role_as_admin", {
-				p_profile_id: signUpData.user.id,
-				p_role: "coach",
-			});
-			if (roleError) throw roleError;
-
-			// Automatycznie aktywujemy e-mail nowego trenera w bazie (bez potrzeby klikania linku)
-			const { error: confirmError } = await supabase.rpc("confirm_user_email", {
-				p_user_id: signUpData.user.id,
-			});
-			if (confirmError) {
-				console.warn("Wystąpił ostrzegawczy błąd auto-potwierdzenia emaila:", confirmError);
+			if (!signUpData.user.identities?.length) {
+				throw new Error("Konto z tym adresem e-mail już istnieje.");
 			}
-
-			// Aktualizujemy avatar w profiles
-			const { error: profileUpdateError } = await supabase
-				.from("profiles")
-				.update({
-					avatar_url: uploadedUrl,
-				})
-				.eq("id", signUpData.user.id);
-
-			if (profileUpdateError) throw profileUpdateError;
 
 			setAddCoachVisible(false);
 			setCoachFirstName("");
