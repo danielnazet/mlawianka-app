@@ -89,6 +89,11 @@ export interface CalendarMonthDay {
 	isCurrentMonth: boolean;
 }
 
+export interface TrainingFormDateTime {
+	dateKey: string;
+	hour: string;
+}
+
 interface DateParts {
 	year: number;
 	month: number;
@@ -300,6 +305,117 @@ export function getScheduleDateKey(date: Date | null): string | null {
 	return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
+export function isValidDateKey(dateKey: string): boolean {
+	const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!match) return false;
+	return hasValidDateParts(
+		Number(match[1]),
+		Number(match[2]),
+		Number(match[3]),
+		0,
+		0,
+	);
+}
+
+function parseDateKey(dateKey: string): {
+	year: number;
+	month: number;
+	day: number;
+} | null {
+	const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!match || !isValidDateKey(dateKey)) return null;
+	return {
+		year: Number(match[1]),
+		month: Number(match[2]),
+		day: Number(match[3]),
+	};
+}
+
+function getLastSundayUtc(year: number, month: number): number {
+	const lastDay = new Date(Date.UTC(year, month, 0));
+	return lastDay.getUTCDate() - lastDay.getUTCDay();
+}
+
+function getWarsawOffsetMinutes(timestamp: number): number {
+	const date = new Date(timestamp);
+	const year = date.getUTCFullYear();
+	const dstStart = Date.UTC(
+		year,
+		2,
+		getLastSundayUtc(year, 3),
+		1,
+		0,
+		0,
+	);
+	const dstEnd = Date.UTC(
+		year,
+		9,
+		getLastSundayUtc(year, 10),
+		1,
+		0,
+		0,
+	);
+	return timestamp >= dstStart && timestamp < dstEnd ? 120 : 60;
+}
+
+export function getWarsawWallClock(
+	date: Date,
+): TrainingFormDateTime | null {
+	if (!Number.isFinite(date.getTime())) return null;
+	let offset = 60;
+	for (let iteration = 0; iteration < 2; iteration++) {
+		offset = getWarsawOffsetMinutes(date.getTime() + offset * 60_000);
+	}
+	const local = new Date(date.getTime() + offset * 60_000);
+	return {
+		dateKey: `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`,
+		hour: `${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}`,
+	};
+}
+
+export function formatTrainingDateTimeFromForm(
+	dateKey: string,
+	hour: string,
+): string {
+	const date = parseDateKey(dateKey);
+	const clock = parseClock(hour);
+	if (!date || !clock) return "";
+	const weekday = new Date(Date.UTC(
+		date.year,
+		date.month - 1,
+		date.day,
+	)).getUTCDay();
+	return `${DAY_NAMES[weekday]}, ${date.day} ${MONTH_NAMES_GENITIVE[date.month - 1]} ${date.year} ${hour}`;
+}
+
+export function createTrainingDateTimePayloadFromForm(
+	dateKey: string,
+	hour: string,
+): { starts_at: string; time: string } | null {
+	const date = parseDateKey(dateKey);
+	const clock = parseClock(hour);
+	if (!date || !clock) return null;
+
+	const wallTimestamp = Date.UTC(
+		date.year,
+		date.month - 1,
+		date.day,
+		clock.hour,
+		clock.minute,
+		0,
+		0,
+	);
+	let offset = 60;
+	for (let iteration = 0; iteration < 2; iteration++) {
+		offset = getWarsawOffsetMinutes(wallTimestamp - offset * 60_000);
+	}
+	const startsAt = new Date(wallTimestamp - offset * 60_000);
+	const time = formatTrainingDateTimeFromForm(dateKey, hour);
+	if (!time || !Number.isFinite(startsAt.getTime())) return null;
+
+	return { starts_at: startsAt.toISOString(), time };
+}
+
 export function getCalendarMonthKey(dateKey: string): string | null {
 	return /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(dateKey)
 		? dateKey.slice(0, 7)
@@ -380,20 +496,6 @@ export function formatTrainingDateTime(date: Date): string {
 	return `${DAY_NAMES[weekday]}, ${parts.day} ${MONTH_NAMES_GENITIVE[parts.month - 1]} ${parts.year} ${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
 }
 
-export function createTrainingDateTimePayload(
-	date: Date | null,
-): { starts_at: string; time: string } | null {
-	if (!date || !Number.isFinite(date.getTime())) return null;
-
-	const time = formatTrainingDateTime(date);
-	if (!time) return null;
-
-	return {
-		starts_at: date.toISOString(),
-		time,
-	};
-}
-
 export function formatScheduleDateTime(
 	event: ScheduleEvent,
 	kind: ScheduleKind,
@@ -424,80 +526,51 @@ export function createScheduleDateFromKey(
 	);
 }
 
-export function setScheduleTime(
-	date: Date | null,
-	hourText: string,
-	fallbackDateKey: string,
-): Date | null {
-	const [hour, minute] = hourText.split(":").map(Number);
-	const parts = date ? getWarsawParts(date) : null;
-	return createWarsawDate(
-		parts?.year ?? Number(fallbackDateKey.slice(0, 4)),
-		parts?.month ?? Number(fallbackDateKey.slice(5, 7)),
-		parts?.day ?? Number(fallbackDateKey.slice(8, 10)),
-		hour,
-		minute,
-	);
-}
-
-export function setTrainingDateFromKey(
-	dateKey: string,
-	currentDate: Date | null,
-	fallbackHour = "17:00",
-): Date | null {
-	const parsedTime = currentDate && Number.isFinite(currentDate.getTime())
-		? getWarsawParts(currentDate)
-		: null;
-	const time = parsedTime
-		? { hour: parsedTime.hour, minute: parsedTime.minute }
-		: parseClock(fallbackHour);
-	const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-	if (!match || !time) return null;
-
-	return createWarsawDate(
-		Number(match[1]),
-		Number(match[2]),
-		Number(match[3]),
-		time.hour,
-		time.minute,
-	);
-}
-
 export function parseTrainingDateForForm(
 	event: ScheduleEvent,
 	fallbackDateKey: string,
-): Date | null {
-	const parsedDate = parseScheduleDate(event, "training");
-	if (parsedDate) return parsedDate;
+): TrainingFormDateTime | null {
+	if (event.starts_at) {
+		const parsed = new Date(event.starts_at);
+		const value = getWarsawWallClock(parsed);
+		if (value) return value;
+	}
 
-	const clock = parseClock(event.time ?? "");
-	return clock
-		? createScheduleDateFromKey(
-			fallbackDateKey,
-			clock.hour,
-			clock.minute,
-		)
-		: null;
-}
+	const text = event.time?.trim() ?? "";
+	const clock = parseClock(text);
+	if (!clock) return null;
+	const hour = `${String(clock.hour).padStart(2, "0")}:${String(clock.minute).padStart(2, "0")}`;
 
-export function roundScheduleDateToHalfHour(date: Date): Date {
-	const parts = getWarsawParts(date);
-	if (!parts) return date;
-	const targetMinute = parts.minute < 15 || parts.minute >= 45 ? 0 : 30;
-	return (
-		createWarsawDate(
-			parts.year,
-			parts.month,
-			parts.day,
-			parts.hour,
-			targetMinute,
-		) ?? date
+	const explicitTimestamp = text.match(
+		/^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i,
 	);
-}
+	if (explicitTimestamp) {
+		const wallClock = getWarsawWallClock(new Date(text));
+		return wallClock ?? { dateKey: fallbackDateKey, hour };
+	}
 
-export function formatClockTime(date: Date | null): string {
-	const parts = date ? getWarsawParts(date) : null;
-	return parts
-		? `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
-		: "";
+	const isoDate = text.match(/^(\d{4}-\d{2}-\d{2})(?:[T ]|$)/);
+	if (isoDate && isValidDateKey(isoDate[1])) {
+		return { dateKey: isoDate[1], hour };
+	}
+
+	const numericDate = text.match(
+		/(\d{1,2})([./])(\d{1,2})\2(\d{4})/,
+	);
+	if (numericDate) {
+		const dateKey = `${numericDate[4]}-${numericDate[3].padStart(2, "0")}-${numericDate[1].padStart(2, "0")}`;
+		return isValidDateKey(dateKey) ? { dateKey, hour } : null;
+	}
+
+	const polishDate = text.match(
+		/(\d{1,2})\s+([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]+)(?:\s+(\d{4}))?/,
+	);
+	if (polishDate) {
+		const month = MONTHS_BY_NAME[polishDate[2].toLowerCase()];
+		const fallbackYear = Number(fallbackDateKey.slice(0, 4));
+		const dateKey = `${polishDate[3] ?? fallbackYear}-${String(month ?? 0).padStart(2, "0")}-${polishDate[1].padStart(2, "0")}`;
+		return isValidDateKey(dateKey) ? { dateKey, hour } : null;
+	}
+
+	return { dateKey: fallbackDateKey, hour };
 }
