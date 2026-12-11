@@ -129,6 +129,31 @@ describe("training date form", () => {
 		);
 	});
 
+	it("selects 11 March for confirmation without changing the hour", () => {
+		const openedDate = createScheduleDateFromKey(
+			"2026-03-01",
+			17,
+			0,
+		);
+
+		const selectedDate = setTrainingDateFromKey(
+			"2026-03-11",
+			openedDate,
+		);
+
+		expect(getEventDateKey(
+			{ starts_at: selectedDate?.toISOString() },
+			"training",
+		)).toBe("2026-03-11");
+		expect(formatTrainingDateTime(selectedDate!)).toBe(
+			"Środa, 11 marca 2026 17:00",
+		);
+		expect(createTrainingDateTimePayload(selectedDate)).toEqual({
+			starts_at: "2026-03-11T16:00:00.000Z",
+			time: "Środa, 11 marca 2026 17:00",
+		});
+	});
+
 	it.each([
 		{
 			dateKey: "2026-03-29",

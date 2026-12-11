@@ -11,6 +11,7 @@ import {
 	Animated,
 	FlatList,
 	Dimensions,
+	Pressable,
 } from "react-native";
 import {
 	Card,
@@ -125,6 +126,7 @@ export default function TrainingScreen() {
 	const [locationDropdownOpen, setLocationDropdownOpen] = useState(false);
 	const [hourDropdownOpen, setHourDropdownOpen] = useState(false);
 	const [actionLoading, setActionLoading] = useState(false);
+	const [trainingCalendarGridWidth, setTrainingCalendarGridWidth] = useState(308);
 
 	const isCoachOrAdmin = profile?.role === "admin" || profile?.role === "coach";
 	const isTrainingDateValid =
@@ -132,6 +134,10 @@ export default function TrainingScreen() {
 	const trainingCalendarDays = useMemo(
 		() => getCalendarMonthDays(trainingCalendarMonth) ?? [],
 		[trainingCalendarMonth],
+	);
+	const trainingCalendarDayWidth = Math.max(
+		44,
+		Math.floor(trainingCalendarGridWidth / 7),
 	);
 
 	const calendarListRef = useRef<FlatList>(null);
@@ -577,11 +583,13 @@ export default function TrainingScreen() {
 	};
 
 	const handleTrainingDaySelect = (dateKey: string) => {
-		setFormTrainingDate((currentDate) => (
-			setTrainingDateFromKey(dateKey, currentDate) ?? currentDate
-		));
-		setTrainingCalendarMonth(getCalendarMonthKey(dateKey) ?? trainingCalendarMonth);
-		setTrainingCalendarOpen(false);
+		const nextDate = setTrainingDateFromKey(dateKey, formTrainingDate);
+		if (!nextDate) {
+			setFormError("Nie udało się wybrać tego dnia. Wybierz inną datę.");
+			return;
+		}
+
+		setFormTrainingDate(nextDate);
 		setFormError("");
 	};
 
@@ -1651,23 +1659,43 @@ export default function TrainingScreen() {
 											</View>
 											<View style={styles.trainingCalendarWeek}>
 												{["PN", "WT", "ŚR", "CZ", "PT", "SO", "ND"].map((day) => (
-													<Text key={day} style={styles.trainingCalendarWeekday}>
+													<Text
+														key={day}
+														style={[
+															styles.trainingCalendarWeekday,
+															{ width: trainingCalendarDayWidth },
+														]}
+													>
 														{day}
 													</Text>
 												))}
 											</View>
-											<View style={styles.trainingCalendarGrid}>
+											<View
+												style={styles.trainingCalendarGrid}
+												onLayout={(event) => {
+													setTrainingCalendarGridWidth(
+														event.nativeEvent.layout.width,
+													);
+												}}
+											>
 												{trainingCalendarDays.map((day) => {
 													const isSelected =
 														getScheduleDateKey(formTrainingDate) === day.dateKey;
 													const isToday = todayDateKey === day.dateKey;
 													return (
-														<TouchableOpacity
+														<Pressable
 															key={day.dateKey}
-															activeOpacity={0.75}
+															accessibilityRole="button"
+															accessibilityState={{ selected: isSelected }}
+															accessibilityLabel={`${day.day} ${formatCalendarMonthLabel(
+																getCalendarMonthKey(day.dateKey) ??
+																trainingCalendarMonth,
+															)}${isSelected ? ", wybrany" : ""}`}
+															hitSlop={2}
 															onPress={() => handleTrainingDaySelect(day.dateKey)}
 															style={[
 																styles.trainingCalendarDay,
+																{ width: trainingCalendarDayWidth },
 																!day.isCurrentMonth && styles.trainingCalendarDayOutside,
 																isToday && styles.trainingCalendarDayToday,
 																isSelected && styles.trainingCalendarDaySelected,
@@ -1683,10 +1711,43 @@ export default function TrainingScreen() {
 															>
 																{day.day}
 															</Text>
-														</TouchableOpacity>
+															{isSelected && (
+																<MaterialIcons
+																	name="check-circle"
+																	size={15}
+																	color={COLORS.white}
+																/>
+															)}
+														</Pressable>
 													);
 												})}
 											</View>
+											<Pressable
+												accessibilityRole="button"
+												accessibilityState={{ disabled: !isTrainingDateValid }}
+												disabled={!isTrainingDateValid}
+												hitSlop={4}
+												onPress={() => {
+													if (!isTrainingDateValid) return;
+													setTrainingCalendarOpen(false);
+												}}
+												style={({ pressed }) => [
+													styles.trainingCalendarConfirm,
+													!isTrainingDateValid &&
+														styles.trainingCalendarConfirmDisabled,
+													pressed && isTrainingDateValid &&
+														styles.trainingCalendarConfirmPressed,
+												]}
+											>
+												<MaterialIcons
+													name="check"
+													size={19}
+													color={COLORS.white}
+												/>
+												<Text style={styles.trainingCalendarConfirmText}>
+													Potwierdź dzień
+												</Text>
+											</Pressable>
 										</View>
 									)}
 
@@ -2613,7 +2674,9 @@ const styles = StyleSheet.create({
 	},
 	trainingCalendar: {
 		marginTop: 6,
-		padding: 12,
+		marginHorizontal: -4,
+		paddingVertical: 12,
+		paddingHorizontal: 4,
 		borderRadius: 14,
 		borderWidth: 1,
 		borderColor: "#dbeafe",
@@ -2650,7 +2713,6 @@ const styles = StyleSheet.create({
 		marginBottom: 4,
 	},
 	trainingCalendarWeekday: {
-		width: "14.2857%",
 		textAlign: "center",
 		fontFamily: FONTS.semiBold,
 		fontSize: 11,
@@ -2659,13 +2721,15 @@ const styles = StyleSheet.create({
 	trainingCalendarGrid: {
 		flexDirection: "row",
 		flexWrap: "wrap",
+		alignSelf: "stretch",
 	},
 	trainingCalendarDay: {
-		width: "14.2857%",
-		aspectRatio: 1,
+		minHeight: 44,
 		alignItems: "center",
 		justifyContent: "center",
-		borderRadius: 18,
+		flexDirection: "row",
+		gap: 2,
+		borderRadius: 22,
 	},
 	trainingCalendarDayOutside: {
 		opacity: 0.45,
@@ -2675,12 +2739,12 @@ const styles = StyleSheet.create({
 		borderColor: COLORS.primary,
 	},
 	trainingCalendarDaySelected: {
-		backgroundColor: COLORS.primary,
-		borderColor: COLORS.primary,
+		backgroundColor: COLORS.success,
+		borderColor: COLORS.success,
 	},
 	trainingCalendarDayText: {
 		fontFamily: FONTS.semiBold,
-		fontSize: 13,
+		fontSize: 14,
 		color: COLORS.textDark,
 	},
 	trainingCalendarDayTextOutside: {
@@ -2690,6 +2754,29 @@ const styles = StyleSheet.create({
 		color: COLORS.primary,
 	},
 	trainingCalendarDayTextSelected: {
+		color: COLORS.white,
+		fontFamily: FONTS.bold,
+		fontSize: 16,
+	},
+	trainingCalendarConfirm: {
+		minHeight: 46,
+		marginTop: 10,
+		borderRadius: 12,
+		backgroundColor: COLORS.success,
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 6,
+	},
+	trainingCalendarConfirmDisabled: {
+		opacity: 0.45,
+	},
+	trainingCalendarConfirmPressed: {
+		opacity: 0.8,
+	},
+	trainingCalendarConfirmText: {
+		fontFamily: FONTS.bold,
+		fontSize: 14,
 		color: COLORS.white,
 	},
 	modalActionRow: {
