@@ -2,13 +2,17 @@
 
 import {
 	compareScheduleDates,
+	createScheduleDateFromKey,
 	createTrainingDateTimePayload,
 	formatTrainingDateTime,
 	getEventDateKey,
+	mergeTrainingDateWithTime,
 	parseLegacyTrainingTime,
 	parseScheduleDate,
 	parseTrainingDateForForm,
 	roundScheduleDateToHalfHour,
+	setScheduleTime,
+	TRAINING_DATE_PICKER_MODE,
 } from "./schedule";
 
 describe("legacy training dates", () => {
@@ -81,6 +85,111 @@ describe("training date form", () => {
 		expect(formatTrainingDateTime(date!)).toBe(
 			"Poniedziałek, 14 grudnia 2026 17:00",
 		);
+	});
+
+	it("uses a date-only picker and merges its day with the existing hour", () => {
+		expect(TRAINING_DATE_PICKER_MODE).toBe("date");
+		const openedDate = createScheduleDateFromKey("2026-12-14", 18, 30);
+		const selectedDate = new Date(2026, 11, 18, 12, 0);
+
+		const mergedDate = mergeTrainingDateWithTime(
+			selectedDate,
+			openedDate,
+			"2026-12-14",
+		);
+
+		expect(formatTrainingDateTime(mergedDate!)).toBe(
+			"Piątek, 18 grudnia 2026 18:30",
+		);
+	});
+
+	it.each([
+		{
+			day: new Date(2026, 2, 29, 12),
+			dateKey: "2026-03-29",
+			iso: "2026-03-29T15:30:00.000Z",
+		},
+		{
+			day: new Date(2026, 9, 25, 12),
+			dateKey: "2026-10-25",
+			iso: "2026-10-25T16:30:00.000Z",
+		},
+	])(
+		"keeps 17:30 in Warsaw across the DST transition on $dateKey",
+		({ day, dateKey, iso }) => {
+			const currentDate = createScheduleDateFromKey(
+				dateKey,
+				17,
+				30,
+			);
+
+			const mergedDate = mergeTrainingDateWithTime(
+				day,
+				currentDate,
+				dateKey,
+			);
+
+			expect(mergedDate?.toISOString()).toBe(iso);
+		},
+	);
+
+	it("preserves the current date for invalid picker callbacks and supplies a null fallback", () => {
+		const currentDate = createScheduleDateFromKey(
+			"2026-12-14",
+			18,
+			30,
+		);
+
+		expect(
+			mergeTrainingDateWithTime(
+				null,
+				currentDate,
+				"2026-12-14",
+			),
+		).toBe(currentDate);
+		expect(
+			mergeTrainingDateWithTime(
+				new Date("invalid"),
+				currentDate,
+				"2026-12-14",
+			),
+		).toBe(currentDate);
+		expect(
+			formatTrainingDateTime(
+				mergeTrainingDateWithTime(
+					null,
+					null,
+					"2026-12-14",
+				)!,
+			),
+		).toBe("Poniedziałek, 14 grudnia 2026 17:00");
+	});
+
+	it("supports add, date selection, hour selection, rendering, and persistence", () => {
+		let formTrainingDate = createScheduleDateFromKey(
+			"2026-12-14",
+			17,
+			0,
+		);
+
+		formTrainingDate = mergeTrainingDateWithTime(
+			new Date(2026, 11, 18, 12),
+			formTrainingDate,
+			"2026-12-14",
+		);
+		formTrainingDate = setScheduleTime(
+			formTrainingDate,
+			"18:30",
+			"2026-12-18",
+		);
+
+		expect(formatTrainingDateTime(formTrainingDate!)).toBe(
+			"Piątek, 18 grudnia 2026 18:30",
+		);
+		expect(createTrainingDateTimePayload(formTrainingDate)).toEqual({
+			starts_at: "2026-12-18T17:30:00.000Z",
+			time: "Piątek, 18 grudnia 2026 18:30",
+		});
 	});
 });
 
