@@ -1,5 +1,4 @@
 export type ScheduleKind = "training" | "match";
-export const TRAINING_DATE_PICKER_MODE = "date" as const;
 
 export interface ScheduleEvent {
 	starts_at?: string | null;
@@ -68,6 +67,27 @@ const MONTH_NAMES_GENITIVE = [
 	"listopada",
 	"grudnia",
 ];
+
+const MONTH_NAMES_NOMINATIVE = [
+	"Styczeń",
+	"Luty",
+	"Marzec",
+	"Kwiecień",
+	"Maj",
+	"Czerwiec",
+	"Lipiec",
+	"Sierpień",
+	"Wrzesień",
+	"Październik",
+	"Listopad",
+	"Grudzień",
+];
+
+export interface CalendarMonthDay {
+	dateKey: string;
+	day: number;
+	isCurrentMonth: boolean;
+}
 
 interface DateParts {
 	year: number;
@@ -280,6 +300,56 @@ export function getScheduleDateKey(date: Date | null): string | null {
 	return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
+export function getCalendarMonthKey(dateKey: string): string | null {
+	return /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(dateKey)
+		? dateKey.slice(0, 7)
+		: null;
+}
+
+export function shiftCalendarMonth(
+	monthKey: string,
+	direction: -1 | 1,
+): string | null {
+	const match = monthKey.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+	if (!match) return null;
+
+	const shifted = new Date(Date.UTC(
+		Number(match[1]),
+		Number(match[2]) - 1 + direction,
+		1,
+	));
+	return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function formatCalendarMonthLabel(monthKey: string): string {
+	const match = monthKey.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+	if (!match) return "";
+	return `${MONTH_NAMES_NOMINATIVE[Number(match[2]) - 1]} ${match[1]}`;
+}
+
+export function getCalendarMonthDays(
+	monthKey: string,
+): CalendarMonthDay[] | null {
+	const match = monthKey.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+	if (!match) return null;
+
+	const year = Number(match[1]);
+	const month = Number(match[2]) - 1;
+	const firstDay = new Date(Date.UTC(year, month, 1));
+	const mondayIndex = (firstDay.getUTCDay() + 6) % 7;
+	const gridStart = new Date(Date.UTC(year, month, 1 - mondayIndex));
+
+	return Array.from({ length: 42 }, (_, index) => {
+		const day = new Date(gridStart);
+		day.setUTCDate(gridStart.getUTCDate() + index);
+		return {
+			dateKey: `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, "0")}-${String(day.getUTCDate()).padStart(2, "0")}`,
+			day: day.getUTCDate(),
+			isCurrentMonth: day.getUTCMonth() === month,
+		};
+	});
+}
+
 export function getEventDateKey(
 	event: ScheduleEvent,
 	kind: ScheduleKind,
@@ -370,38 +440,24 @@ export function setScheduleTime(
 	);
 }
 
-export function mergeTrainingDateWithTime(
-	selectedDate: Date | null,
+export function setTrainingDateFromKey(
+	dateKey: string,
 	currentDate: Date | null,
-	fallbackDateKey: string,
 	fallbackHour = "17:00",
 ): Date | null {
-	const currentParts = currentDate && Number.isFinite(currentDate.getTime())
+	const parsedTime = currentDate && Number.isFinite(currentDate.getTime())
 		? getWarsawParts(currentDate)
 		: null;
-
-	if (!selectedDate || !Number.isFinite(selectedDate.getTime())) {
-		const fallbackTime = parseClock(fallbackHour);
-		if (!fallbackTime) return null;
-
-		return currentParts
-			? currentDate
-			: createScheduleDateFromKey(
-				fallbackDateKey,
-				fallbackTime.hour,
-				fallbackTime.minute,
-			);
-	}
-
-	const time = currentParts
-		? { hour: currentParts.hour, minute: currentParts.minute }
+	const time = parsedTime
+		? { hour: parsedTime.hour, minute: parsedTime.minute }
 		: parseClock(fallbackHour);
-	if (!time) return currentParts ? currentDate : null;
+	const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!match || !time) return null;
 
 	return createWarsawDate(
-		selectedDate.getFullYear(),
-		selectedDate.getMonth() + 1,
-		selectedDate.getDate(),
+		Number(match[1]),
+		Number(match[2]),
+		Number(match[3]),
 		time.hour,
 		time.minute,
 	);
