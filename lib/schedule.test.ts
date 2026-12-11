@@ -2,18 +2,103 @@
 
 import {
 	compareScheduleDates,
+	createScheduleDateFromKey,
 	createTrainingDateTimePayloadFromForm,
 	formatCalendarMonthLabel,
 	formatTrainingDateTime,
 	formatTrainingDateTimeFromForm,
 	getCalendarMonthDays,
 	getEventDateKey,
+	getWarsawParts,
+	getWarsawWallClock,
 	isValidDateKey,
 	parseLegacyTrainingTime,
 	parseScheduleDate,
 	parseTrainingDateForForm,
 	shiftCalendarMonth,
 } from "./schedule";
+
+describe("deterministic Warsaw date mapping", () => {
+	it.each([
+		["2026-03-11T16:00:00.000Z", "2026-03-11", "17:00"],
+		["2026-01-15T23:30:00.000Z", "2026-01-16", "00:30"],
+		["2026-07-15T21:30:00.000Z", "2026-07-15", "23:30"],
+		["2026-03-29T00:59:59.000Z", "2026-03-29", "01:59"],
+		["2026-03-29T01:00:00.000Z", "2026-03-29", "03:00"],
+		["2026-10-25T00:59:59.000Z", "2026-10-25", "02:59"],
+		["2026-10-25T01:00:00.000Z", "2026-10-25", "02:00"],
+	])(
+		"maps %s to the Warsaw wall clock",
+		(timestamp, dateKey, hour) => {
+			const date = new Date(timestamp);
+			expect(getWarsawWallClock(date)).toEqual({ dateKey, hour });
+			expect(
+				getEventDateKey({ starts_at: timestamp }, "training"),
+			).toBe(dateKey);
+		},
+	);
+
+	it("maps valid ISO dates even when the Intl formatter fails", () => {
+		const formatter = jest
+			.spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+			.mockImplementation(() => {
+				throw new Error("Intl unavailable on device");
+			});
+
+		try {
+			const date = new Date("2026-03-11T16:00:00.000Z");
+			expect(getWarsawParts(date)).toMatchObject({
+				year: 2026,
+				month: 3,
+				day: 11,
+				hour: 17,
+				minute: 0,
+			});
+			expect(
+				getEventDateKey(
+					{ starts_at: "2026-03-11T16:00:00.000Z" },
+					"training",
+				),
+			).toBe("2026-03-11");
+			expect(formatTrainingDateTime(date)).toBe(
+				"Środa, 11 marca 2026 17:00",
+			);
+		} finally {
+			formatter.mockRestore();
+		}
+	});
+
+	it("maps at least 43 valid ISO samples without a formatter", () => {
+		const samples = Array.from({ length: 45 }, (_, index) =>
+			new Date(Date.UTC(2026, 0, index + 1, 23, 30)).toISOString(),
+		);
+
+		samples.forEach((timestamp) => {
+			const expectedDateKey = new Date(
+				new Date(timestamp).getTime() + 60 * 60_000,
+			).toISOString().slice(0, 10);
+			expect(getEventDateKey(
+				{ starts_at: timestamp },
+				"training",
+			)).toBe(expectedDateKey);
+		});
+	});
+
+	it("rejects only invalid Date objects as wall-clock input", () => {
+		expect(getWarsawParts(new Date(Number.NaN))).toBeNull();
+		expect(getWarsawParts(new Date("2026-12-11T12:00:00.000Z"))).not.toBeNull();
+	});
+
+	it("handles skipped and repeated Warsaw hours deterministically", () => {
+		expect(createScheduleDateFromKey("2026-03-29", 2, 30)).toBeNull();
+		expect(
+			createScheduleDateFromKey("2026-03-29", 3, 30)?.toISOString(),
+		).toBe("2026-03-29T01:30:00.000Z");
+		expect(
+			createScheduleDateFromKey("2026-10-25", 2, 30)?.toISOString(),
+		).toBe("2026-10-25T00:30:00.000Z");
+	});
+});
 
 describe("legacy training dates", () => {
 	it("parses a date-only ISO value as midnight in Warsaw", () => {
@@ -273,5 +358,14 @@ describe("schedule date priority", () => {
 				"training",
 			),
 		).toBe("2026-12-17");
+	});
+
+	it("does not assign a day to an unparseable legacy value", () => {
+		expect(
+			getEventDateKey(
+				{ starts_at: null, time: "Poniedziałek 17:00-18:30" },
+				"training",
+			),
+		).toBeNull();
 	});
 });
