@@ -35,20 +35,17 @@ import {
 import { Team, Training, Match } from "../../types";
 import {
 	compareScheduleDates,
-	createScheduleDateFromKey,
-	createTrainingDateTimePayload,
-	formatClockTime,
+	createTrainingDateTimePayloadFromForm,
 	formatCalendarMonthLabel,
 	formatScheduleDateTime,
-	formatTrainingDateTime,
+	formatTrainingDateTimeFromForm,
 	getCalendarMonthDays,
 	getCalendarMonthKey,
 	getEventDateKey,
-	getScheduleDateKey,
+	getWarsawWallClock,
 	parseScheduleDate,
 	parseTrainingDateForForm,
-	setScheduleTime,
-	setTrainingDateFromKey,
+	isValidDateKey,
 	shiftCalendarMonth,
 } from "../../lib/schedule";
 
@@ -93,7 +90,7 @@ export default function TrainingScreen() {
 
 	// Dzisiejsza data jako klucz YYYY-MM-DD
 	const todayDateKey = useMemo(() => {
-		return getScheduleDateKey(new Date()) || "";
+		return getWarsawWallClock(new Date())?.dateKey ?? "";
 	}, []);
 
 	// Wybrany dzień na kalendarzu (domyślnie Dzisiaj)
@@ -113,7 +110,8 @@ export default function TrainingScreen() {
 	const [formTitle, setFormTitle] = useState("");
 	const [formDescription, setFormDescription] = useState("");
 	const [formCoach, setFormCoach] = useState("");
-	const [formTrainingDate, setFormTrainingDate] = useState<Date | null>(null);
+	const [formTrainingDateKey, setFormTrainingDateKey] = useState<string>("");
+	const [formTrainingHour, setFormTrainingHour] = useState("17:00");
 	const [formLocation, setFormLocation] = useState("");
 	const [formMaxCapacity, setFormMaxCapacity] = useState("15");
 	const [formTeamId, setFormTeamId] = useState("");
@@ -130,7 +128,10 @@ export default function TrainingScreen() {
 
 	const isCoachOrAdmin = profile?.role === "admin" || profile?.role === "coach";
 	const isTrainingDateValid =
-		createTrainingDateTimePayload(formTrainingDate) !== null;
+		createTrainingDateTimePayloadFromForm(
+			formTrainingDateKey,
+			formTrainingHour,
+		) !== null;
 	const trainingCalendarDays = useMemo(
 		() => getCalendarMonthDays(trainingCalendarMonth) ?? [],
 		[trainingCalendarMonth],
@@ -504,13 +505,12 @@ export default function TrainingScreen() {
 		setFormDescription("");
 		setFormCoach(coachName);
 
-		const initialTrainingDate =
-			createScheduleDateFromKey(selectedDateKey, 17, 0) ??
-			createScheduleDateFromKey(todayDateKey, 17, 0);
-		setFormTrainingDate(initialTrainingDate);
+		const initialDateKey =
+			isValidDateKey(selectedDateKey) ? selectedDateKey : todayDateKey;
+		setFormTrainingDateKey(initialDateKey);
+		setFormTrainingHour("17:00");
 		setTrainingCalendarMonth(
-			getScheduleDateKey(initialTrainingDate)?.slice(0, 7) ??
-			todayDateKey.slice(0, 7),
+			initialDateKey.slice(0, 7),
 		);
 		setFormLocation(CLUB_LOCATIONS[1].address);
 		setFormMaxCapacity("15");
@@ -543,12 +543,14 @@ export default function TrainingScreen() {
 			setFormDescription(event.description || "");
 			setFormCoach(event.coach || "");
 			const trainingDate =
-				parseTrainingDateForForm(event, selectedDateKey) ??
-				createScheduleDateFromKey(selectedDateKey, 17, 0) ??
-				createScheduleDateFromKey(todayDateKey, 17, 0);
-			setFormTrainingDate(trainingDate);
+				parseTrainingDateForForm(event, selectedDateKey);
+			const dateKey =
+				trainingDate?.dateKey ??
+				(isValidDateKey(selectedDateKey) ? selectedDateKey : todayDateKey);
+			setFormTrainingDateKey(dateKey);
+			setFormTrainingHour(trainingDate?.hour ?? "17:00");
 			setTrainingCalendarMonth(
-				getScheduleDateKey(trainingDate)?.slice(0, 7) ??
+				dateKey.slice(0, 7) ??
 				selectedDateKey.slice(0, 7),
 			);
 			setFormLocation(event.location || "");
@@ -583,19 +585,18 @@ export default function TrainingScreen() {
 	};
 
 	const handleTrainingDaySelect = (dateKey: string) => {
-		const nextDate = setTrainingDateFromKey(dateKey, formTrainingDate);
-		if (!nextDate) {
+		if (!isValidDateKey(dateKey)) {
 			setFormError("Nie udało się wybrać tego dnia. Wybierz inną datę.");
 			return;
 		}
 
-		setFormTrainingDate(nextDate);
+		setFormTrainingDateKey(dateKey);
+		setTrainingCalendarMonth(dateKey.slice(0, 7));
 		setFormError("");
 	};
 
 	const openTrainingCalendar = () => {
-		const activeDateKey =
-			getScheduleDateKey(formTrainingDate) ?? selectedDateKey;
+		const activeDateKey = formTrainingDateKey || selectedDateKey;
 		setTrainingCalendarMonth(
 			getCalendarMonthKey(activeDateKey) ?? todayDateKey.slice(0, 7),
 		);
@@ -620,7 +621,10 @@ export default function TrainingScreen() {
 		setFormError("");
 
 		try {
-			const trainingDateTime = createTrainingDateTimePayload(formTrainingDate);
+			const trainingDateTime = createTrainingDateTimePayloadFromForm(
+				formTrainingDateKey,
+				formTrainingHour,
+			);
 
 			if (editEventId !== null) {
 				if (eventType === "training") {
@@ -694,8 +698,9 @@ export default function TrainingScreen() {
 			}
 
 			if (eventType === "training") {
-				const savedDateKey = getScheduleDateKey(formTrainingDate);
-				if (savedDateKey) setSelectedDateKey(savedDateKey);
+				if (isValidDateKey(formTrainingDateKey)) {
+					setSelectedDateKey(formTrainingDateKey);
+				}
 			}
 
 			await fetchData();
@@ -1554,7 +1559,7 @@ export default function TrainingScreen() {
 											<MaterialCommunityIcons name="clock-outline" size={20} color={COLORS.primary} />
 											<View style={{ flex: 1 }}>
 												<Text style={styles.dropdownSelectedText}>
-													{formatClockTime(formTrainingDate) || "17:00"}
+													{formTrainingHour}
 												</Text>
 											</View>
 											<MaterialIcons
@@ -1567,19 +1572,13 @@ export default function TrainingScreen() {
 										{hourDropdownOpen && (
 											<View style={styles.dropdownBody}>
 												{["15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"].map((hour) => {
-													const isSelected = formatClockTime(formTrainingDate) === hour;
+													const isSelected = formTrainingHour === hour;
 													return (
 														<TouchableOpacity
 															key={hour}
 															activeOpacity={0.8}
 															onPress={() => {
-																setFormTrainingDate((currentDate) => (
-																	setScheduleTime(
-																		currentDate,
-																		hour,
-																		selectedDateKey,
-																	) ?? currentDate
-																));
+																setFormTrainingHour(hour);
 																setFormError("");
 																setHourDropdownOpen(false);
 															}}
@@ -1615,8 +1614,11 @@ export default function TrainingScreen() {
 										<MaterialIcons name="event" size={20} color={COLORS.primary} />
 										<View style={{ flex: 1 }}>
 											<Text style={styles.dropdownSelectedText}>
-												{formTrainingDate
-													? formatTrainingDateTime(formTrainingDate)
+												{formTrainingDateKey
+													? formatTrainingDateTimeFromForm(
+														formTrainingDateKey,
+														formTrainingHour,
+													)
 													: "Wybierz dzień treningu"}
 											</Text>
 										</View>
@@ -1630,8 +1632,11 @@ export default function TrainingScreen() {
 									{isTrainingCalendarOpen && (
 										<View style={styles.trainingCalendar}>
 											<Text style={styles.trainingCalendarSelection}>
-												{formTrainingDate
-													? `Wybrany termin: ${formatTrainingDateTime(formTrainingDate)}`
+												{formTrainingDateKey
+													? `Wybrany termin: ${formatTrainingDateTimeFromForm(
+														formTrainingDateKey,
+														formTrainingHour,
+													)}`
 													: "Wybierz dzień treningu"}
 											</Text>
 											<View style={styles.trainingCalendarHeader}>
@@ -1680,7 +1685,7 @@ export default function TrainingScreen() {
 											>
 												{trainingCalendarDays.map((day) => {
 													const isSelected =
-														getScheduleDateKey(formTrainingDate) === day.dateKey;
+														formTrainingDateKey === day.dateKey;
 													const isToday = todayDateKey === day.dateKey;
 													return (
 														<Pressable

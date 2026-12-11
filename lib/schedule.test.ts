@@ -2,18 +2,16 @@
 
 import {
 	compareScheduleDates,
-	createScheduleDateFromKey,
-	createTrainingDateTimePayload,
+	createTrainingDateTimePayloadFromForm,
 	formatCalendarMonthLabel,
 	formatTrainingDateTime,
+	formatTrainingDateTimeFromForm,
 	getCalendarMonthDays,
 	getEventDateKey,
+	isValidDateKey,
 	parseLegacyTrainingTime,
 	parseScheduleDate,
 	parseTrainingDateForForm,
-	roundScheduleDateToHalfHour,
-	setScheduleTime,
-	setTrainingDateFromKey,
 	shiftCalendarMonth,
 } from "./schedule";
 
@@ -57,36 +55,74 @@ describe("legacy training dates", () => {
 });
 
 describe("training date form", () => {
-	it("normalizes a picker selection and creates both persisted values", () => {
-		const selectedDate = parseLegacyTrainingTime(
-			"2026-12-15T17:38:00+01:00",
-		)!;
+	it.each(["01", "11", "31"])(
+		"selects March %s independently of Intl or device timezone",
+		(day) => {
+			const dateKey = `2026-03-${day}`;
+			const formatter = jest
+				.spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+				.mockImplementation(() => {
+					throw new Error("Intl unavailable on device");
+				});
 
-		const date = roundScheduleDateToHalfHour(selectedDate);
+			try {
+				expect(isValidDateKey(dateKey)).toBe(true);
+				expect(
+					formatTrainingDateTimeFromForm(dateKey, "17:00"),
+				).toMatch(new RegExp(` ${Number(day)} marca 2026 17:00$`));
+				expect(
+					createTrainingDateTimePayloadFromForm(dateKey, "17:00")
+						?.starts_at.slice(0, 10),
+				).toBe(dateKey);
+			} finally {
+				formatter.mockRestore();
+			}
+		},
+	);
 
-		expect(formatTrainingDateTime(date)).toBe(
-			"Wtorek, 15 grudnia 2026 17:30",
-		);
-		expect(createTrainingDateTimePayload(date)).toEqual({
-			starts_at: "2026-12-15T16:30:00.000Z",
-			time: "Wtorek, 15 grudnia 2026 17:30",
+	it("keeps a changed hour while the selected day stays fixed", () => {
+		const dateKey = "2026-03-11";
+		expect(createTrainingDateTimePayloadFromForm(dateKey, "19:30")).toEqual({
+			starts_at: "2026-03-11T18:30:00.000Z",
+			time: "Środa, 11 marca 2026 19:30",
 		});
 	});
 
+	it("restores an existing starts_at without using Intl", () => {
+		const formatter = jest
+			.spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+			.mockImplementation(() => {
+				throw new Error("Intl unavailable on device");
+			});
+
+		try {
+			expect(parseTrainingDateForForm(
+				{ starts_at: "2026-03-11T16:00:00.000Z" },
+				"2026-03-01",
+			)).toEqual({ dateKey: "2026-03-11", hour: "17:00" });
+		} finally {
+			formatter.mockRestore();
+		}
+	});
+
 	it("rejects an invalid date payload", () => {
-		expect(createTrainingDateTimePayload(new Date("invalid"))).toBeNull();
-		expect(createTrainingDateTimePayload(null)).toBeNull();
+		expect(createTrainingDateTimePayloadFromForm(
+			"2026-02-31",
+			"17:00",
+		)).toBeNull();
+		expect(createTrainingDateTimePayloadFromForm(
+			"2026-03-11",
+			"25:00",
+		)).toBeNull();
 	});
 
 	it("uses the selected schedule day for a date-less legacy record", () => {
-		const date = parseTrainingDateForForm(
+		const value = parseTrainingDateForForm(
 			{ starts_at: null, time: "Poniedziałek 17:00" },
 			"2026-12-14",
 		);
 
-		expect(formatTrainingDateTime(date!)).toBe(
-			"Poniedziałek, 14 grudnia 2026 17:00",
-		);
+		expect(value).toEqual({ dateKey: "2026-12-14", hour: "17:00" });
 	});
 
 	it("builds a Monday-first March 2026 calendar", () => {
@@ -116,39 +152,22 @@ describe("training date form", () => {
 		expect(getCalendarMonthDays("2026-13")).toBeNull();
 	});
 
-	it("selects a calendar day while preserving the existing hour", () => {
-		const openedDate = createScheduleDateFromKey("2026-12-14", 18, 30);
-
-		const mergedDate = setTrainingDateFromKey(
-			"2026-12-18",
-			openedDate,
-		);
-
-		expect(formatTrainingDateTime(mergedDate!)).toBe(
-			"Piątek, 18 grudnia 2026 18:30",
-		);
-	});
-
 	it("selects 11 March for confirmation without changing the hour", () => {
-		const openedDate = createScheduleDateFromKey(
-			"2026-03-01",
-			17,
-			0,
-		);
+		const selectedDate = {
+			dateKey: "2026-03-11",
+			hour: "17:00",
+		};
 
-		const selectedDate = setTrainingDateFromKey(
-			"2026-03-11",
-			openedDate,
-		);
-
-		expect(getEventDateKey(
-			{ starts_at: selectedDate?.toISOString() },
-			"training",
-		)).toBe("2026-03-11");
-		expect(formatTrainingDateTime(selectedDate!)).toBe(
+		expect(formatTrainingDateTimeFromForm(
+			selectedDate.dateKey,
+			selectedDate.hour,
+		)).toBe(
 			"Środa, 11 marca 2026 17:00",
 		);
-		expect(createTrainingDateTimePayload(selectedDate)).toEqual({
+		expect(createTrainingDateTimePayloadFromForm(
+			selectedDate.dateKey,
+			selectedDate.hour,
+		)).toEqual({
 			starts_at: "2026-03-11T16:00:00.000Z",
 			time: "Środa, 11 marca 2026 17:00",
 		});
@@ -166,54 +185,34 @@ describe("training date form", () => {
 	])(
 		"keeps 17:30 in Warsaw across the DST transition on $dateKey",
 		({ dateKey, iso }) => {
-			const currentDate = createScheduleDateFromKey(
-				"2026-01-15",
-				17,
-				30,
-			);
-
-			const mergedDate = setTrainingDateFromKey(
-				dateKey,
-				currentDate,
-			);
-
-			expect(mergedDate?.toISOString()).toBe(iso);
+			expect(
+				createTrainingDateTimePayloadFromForm(dateKey, "17:30")
+					?.starts_at,
+			).toBe(iso);
 		},
 	);
 
 	it("uses 17:00 for a null state and rejects invalid calendar dates", () => {
 		expect(
-			formatTrainingDateTime(
-				setTrainingDateFromKey(
-					"2026-12-14",
-					null,
-				)!,
+			formatTrainingDateTimeFromForm(
+				"2026-12-14",
+				"17:00",
 			),
 		).toBe("Poniedziałek, 14 grudnia 2026 17:00");
-		expect(setTrainingDateFromKey("2026-02-31", null)).toBeNull();
+		expect(createTrainingDateTimePayloadFromForm(
+			"2026-02-31",
+			"17:00",
+		)).toBeNull();
 	});
 
 	it("supports add, date selection, hour selection, rendering, and persistence", () => {
-		let formTrainingDate = createScheduleDateFromKey(
-			"2026-12-14",
-			17,
-			0,
-		);
+		const dateKey = "2026-12-18";
+		const hour = "18:30";
 
-		formTrainingDate = setTrainingDateFromKey(
-			"2026-12-18",
-			formTrainingDate,
-		);
-		formTrainingDate = setScheduleTime(
-			formTrainingDate,
-			"18:30",
-			"2026-12-18",
-		);
-
-		expect(formatTrainingDateTime(formTrainingDate!)).toBe(
+		expect(formatTrainingDateTimeFromForm(dateKey, hour)).toBe(
 			"Piątek, 18 grudnia 2026 18:30",
 		);
-		expect(createTrainingDateTimePayload(formTrainingDate)).toEqual({
+		expect(createTrainingDateTimePayloadFromForm(dateKey, hour)).toEqual({
 			starts_at: "2026-12-18T17:30:00.000Z",
 			time: "Piątek, 18 grudnia 2026 18:30",
 		});
