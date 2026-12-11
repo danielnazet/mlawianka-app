@@ -4,15 +4,17 @@ import {
 	compareScheduleDates,
 	createScheduleDateFromKey,
 	createTrainingDateTimePayload,
+	formatCalendarMonthLabel,
 	formatTrainingDateTime,
+	getCalendarMonthDays,
 	getEventDateKey,
-	mergeTrainingDateWithTime,
 	parseLegacyTrainingTime,
 	parseScheduleDate,
 	parseTrainingDateForForm,
 	roundScheduleDateToHalfHour,
 	setScheduleTime,
-	TRAINING_DATE_PICKER_MODE,
+	setTrainingDateFromKey,
+	shiftCalendarMonth,
 } from "./schedule";
 
 describe("legacy training dates", () => {
@@ -87,15 +89,39 @@ describe("training date form", () => {
 		);
 	});
 
-	it("uses a date-only picker and merges its day with the existing hour", () => {
-		expect(TRAINING_DATE_PICKER_MODE).toBe("date");
-		const openedDate = createScheduleDateFromKey("2026-12-14", 18, 30);
-		const selectedDate = new Date(2026, 11, 18, 12, 0);
+	it("builds a Monday-first March 2026 calendar", () => {
+		const days = getCalendarMonthDays("2026-03");
 
-		const mergedDate = mergeTrainingDateWithTime(
-			selectedDate,
+		expect(formatCalendarMonthLabel("2026-03")).toBe("Marzec 2026");
+		expect(days).toHaveLength(42);
+		expect(days?.slice(0, 7).map((day) => day.dateKey)).toEqual([
+			"2026-02-23",
+			"2026-02-24",
+			"2026-02-25",
+			"2026-02-26",
+			"2026-02-27",
+			"2026-02-28",
+			"2026-03-01",
+		]);
+		expect(days?.find((day) => day.dateKey === "2026-03-11")).toEqual({
+			dateKey: "2026-03-11",
+			day: 11,
+			isCurrentMonth: true,
+		});
+	});
+
+	it("shifts the calendar across month boundaries", () => {
+		expect(shiftCalendarMonth("2026-03", -1)).toBe("2026-02");
+		expect(shiftCalendarMonth("2026-12", 1)).toBe("2027-01");
+		expect(getCalendarMonthDays("2026-13")).toBeNull();
+	});
+
+	it("selects a calendar day while preserving the existing hour", () => {
+		const openedDate = createScheduleDateFromKey("2026-12-14", 18, 30);
+
+		const mergedDate = setTrainingDateFromKey(
+			"2026-12-18",
 			openedDate,
-			"2026-12-14",
 		);
 
 		expect(formatTrainingDateTime(mergedDate!)).toBe(
@@ -105,64 +131,41 @@ describe("training date form", () => {
 
 	it.each([
 		{
-			day: new Date(2026, 2, 29, 12),
 			dateKey: "2026-03-29",
 			iso: "2026-03-29T15:30:00.000Z",
 		},
 		{
-			day: new Date(2026, 9, 25, 12),
 			dateKey: "2026-10-25",
 			iso: "2026-10-25T16:30:00.000Z",
 		},
 	])(
 		"keeps 17:30 in Warsaw across the DST transition on $dateKey",
-		({ day, dateKey, iso }) => {
+		({ dateKey, iso }) => {
 			const currentDate = createScheduleDateFromKey(
-				dateKey,
+				"2026-01-15",
 				17,
 				30,
 			);
 
-			const mergedDate = mergeTrainingDateWithTime(
-				day,
-				currentDate,
+			const mergedDate = setTrainingDateFromKey(
 				dateKey,
+				currentDate,
 			);
 
 			expect(mergedDate?.toISOString()).toBe(iso);
 		},
 	);
 
-	it("preserves the current date for invalid picker callbacks and supplies a null fallback", () => {
-		const currentDate = createScheduleDateFromKey(
-			"2026-12-14",
-			18,
-			30,
-		);
-
-		expect(
-			mergeTrainingDateWithTime(
-				null,
-				currentDate,
-				"2026-12-14",
-			),
-		).toBe(currentDate);
-		expect(
-			mergeTrainingDateWithTime(
-				new Date("invalid"),
-				currentDate,
-				"2026-12-14",
-			),
-		).toBe(currentDate);
+	it("uses 17:00 for a null state and rejects invalid calendar dates", () => {
 		expect(
 			formatTrainingDateTime(
-				mergeTrainingDateWithTime(
-					null,
-					null,
+				setTrainingDateFromKey(
 					"2026-12-14",
+					null,
 				)!,
 			),
 		).toBe("Poniedziałek, 14 grudnia 2026 17:00");
+		expect(setTrainingDateFromKey("2026-02-31", null)).toBeNull();
 	});
 
 	it("supports add, date selection, hour selection, rendering, and persistence", () => {
@@ -172,10 +175,9 @@ describe("training date form", () => {
 			0,
 		);
 
-		formTrainingDate = mergeTrainingDateWithTime(
-			new Date(2026, 11, 18, 12),
+		formTrainingDate = setTrainingDateFromKey(
+			"2026-12-18",
 			formTrainingDate,
-			"2026-12-14",
 		);
 		formTrainingDate = setScheduleTime(
 			formTrainingDate,
