@@ -309,6 +309,20 @@ export function formatTrainingDateTime(date: Date): string {
 	return `${DAY_NAMES[weekday]}, ${parts.day} ${MONTH_NAMES_GENITIVE[parts.month - 1]} ${parts.year} ${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
 }
 
+export function createTrainingDateTimePayload(
+	date: Date | null,
+): { starts_at: string; time: string } | null {
+	if (!date || !Number.isFinite(date.getTime())) return null;
+
+	const time = formatTrainingDateTime(date);
+	if (!time) return null;
+
+	return {
+		starts_at: date.toISOString(),
+		time,
+	};
+}
+
 export function formatScheduleDateTime(
 	event: ScheduleEvent,
 	kind: ScheduleKind,
@@ -353,6 +367,23 @@ export function setScheduleTime(
 		hour,
 		minute,
 	);
+}
+
+export function parseTrainingDateForForm(
+	event: ScheduleEvent,
+	fallbackDateKey: string,
+): Date | null {
+	const parsedDate = parseScheduleDate(event, "training");
+	if (parsedDate) return parsedDate;
+
+	const clock = parseClock(event.time ?? "");
+	return clock
+		? createScheduleDateFromKey(
+			fallbackDateKey,
+			clock.hour,
+			clock.minute,
+		)
+		: null;
 }
 
 export function roundScheduleDateToHalfHour(date: Date): Date {

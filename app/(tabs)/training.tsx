@@ -11,6 +11,7 @@ import {
 	Animated,
 	FlatList,
 	Dimensions,
+	Platform,
 } from "react-native";
 import {
 	Card,
@@ -35,12 +36,14 @@ import { Team, Training, Match } from "../../types";
 import {
 	compareScheduleDates,
 	createScheduleDateFromKey,
+	createTrainingDateTimePayload,
 	formatClockTime,
 	formatScheduleDateTime,
 	formatTrainingDateTime,
 	getEventDateKey,
 	getScheduleDateKey,
 	parseScheduleDate,
+	parseTrainingDateForForm,
 	roundScheduleDateToHalfHour,
 	setScheduleTime,
 } from "../../lib/schedule";
@@ -491,6 +494,9 @@ export default function TrainingScreen() {
 		setFormDate(`${selectedDateKey} 17:00`);
 		setFormResult("");
 		setFormError("");
+		setTrainingDatePickerVisible(false);
+		setMatchDatePickerVisible(false);
+		setHourDropdownOpen(false);
 		setDialogVisible(true);
 	};
 
@@ -511,7 +517,7 @@ export default function TrainingScreen() {
 			setFormTitle(event.title || "");
 			setFormDescription(event.description || "");
 			setFormCoach(event.coach || "");
-			setFormTrainingDate(parseScheduleDate(event, "training"));
+			setFormTrainingDate(parseTrainingDateForForm(event, selectedDateKey));
 			setFormLocation(event.location || "");
 			setFormMaxCapacity(event.max_capacity?.toString() || "15");
 			setFormTeamId(event.team_id?.toString() || "");
@@ -529,7 +535,18 @@ export default function TrainingScreen() {
 			setFormResult(event.result || "");
 		}
 
+		setTrainingDatePickerVisible(false);
+		setMatchDatePickerVisible(false);
+		setHourDropdownOpen(false);
 		setDialogVisible(true);
+	};
+
+	const closeEventDialog = () => {
+		setDialogVisible(false);
+		setTrainingDatePickerVisible(false);
+		setMatchDatePickerVisible(false);
+		setHourDropdownOpen(false);
+		setFormError("");
 	};
 
 	const handleAddOrEditEvent = async () => {
@@ -548,17 +565,11 @@ export default function TrainingScreen() {
 		setFormError("");
 
 		try {
-			const trainingStartsAt =
-				formTrainingDate && Number.isFinite(formTrainingDate.getTime())
-					? formTrainingDate.toISOString()
-					: null;
-			const trainingLegacyTime = formTrainingDate
-				? formatTrainingDateTime(formTrainingDate)
-				: "";
+			const trainingDateTime = createTrainingDateTimePayload(formTrainingDate);
 
 			if (editEventId !== null) {
 				if (eventType === "training") {
-					if (!formTitle || !trainingStartsAt || !formLocation) {
+					if (!formTitle || !trainingDateTime || !formLocation) {
 						throw new Error("Proszę wypełnić Tytuł, Termin oraz Miejsce");
 					}
 					const { error } = await supabase
@@ -567,8 +578,7 @@ export default function TrainingScreen() {
 							title: formTitle,
 							description: formDescription,
 							coach: formCoach,
-							time: trainingLegacyTime,
-							starts_at: trainingStartsAt,
+							...trainingDateTime,
 							location: formLocation,
 							max_capacity: parseInt(formMaxCapacity) || 15,
 							team_id: parseInt(formTeamId),
@@ -596,7 +606,7 @@ export default function TrainingScreen() {
 					if (!formTitle || !formLocation) {
 						throw new Error("Proszę wypełnić Tytuł oraz Miejsce");
 					}
-					if (!trainingStartsAt) {
+					if (!trainingDateTime) {
 						throw new Error("Proszę wybrać poprawną datę i godzinę treningu");
 					}
 					const { error } = await supabase.from("trainings").insert([
@@ -604,8 +614,7 @@ export default function TrainingScreen() {
 							title: formTitle,
 							description: formDescription,
 							coach: formCoach,
-							time: trainingLegacyTime,
-							starts_at: trainingStartsAt,
+							...trainingDateTime,
 							location: formLocation,
 							max_capacity: parseInt(formMaxCapacity) || 15,
 							team_id: parseInt(formTeamId),
@@ -629,8 +638,13 @@ export default function TrainingScreen() {
 				}
 			}
 
-			setDialogVisible(false);
-			fetchData();
+			if (eventType === "training") {
+				const savedDateKey = getScheduleDateKey(formTrainingDate);
+				if (savedDateKey) setSelectedDateKey(savedDateKey);
+			}
+
+			await fetchData();
+			closeEventDialog();
 		} catch (err: any) {
 			setFormError(err.message || "Wystąpił błąd zapisu");
 		} finally {
@@ -1233,7 +1247,7 @@ export default function TrainingScreen() {
 			<Portal>
 				<Dialog
 					visible={dialogVisible}
-					onDismiss={() => setDialogVisible(false)}
+					onDismiss={closeEventDialog}
 					style={styles.responsiveDialog}
 				>
 					<View style={styles.dialogHeaderRow}>
@@ -1663,7 +1677,7 @@ export default function TrainingScreen() {
 					<View style={styles.modalActionRow}>
 						<TouchableOpacity
 							activeOpacity={0.75}
-							onPress={() => setDialogVisible(false)}
+							onPress={closeEventDialog}
 							style={styles.modalCancelBtn}
 						>
 							<Text style={styles.modalCancelBtnText}>Anuluj</Text>
@@ -1719,8 +1733,10 @@ export default function TrainingScreen() {
 
 			<DateTimePickerModal
 				isVisible={isTrainingDatePickerVisible}
-				date={formTrainingDate || undefined}
+				date={formTrainingDate ?? createScheduleDateFromKey(selectedDateKey, 17, 0) ?? new Date()}
 				mode="datetime"
+				display={Platform.OS === "ios" ? "spinner" : "default"}
+				is24Hour
 				onConfirm={(date) => {
 					setTrainingDatePickerVisible(false);
 					setFormTrainingDate(roundScheduleDateToHalfHour(date));
