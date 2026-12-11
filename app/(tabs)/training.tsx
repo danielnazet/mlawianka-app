@@ -42,6 +42,7 @@ import {
 	getCalendarMonthDays,
 	getCalendarMonthKey,
 	getEventDateKey,
+	getScheduleDateKey,
 	getWarsawWallClock,
 	parseScheduleDate,
 	parseTrainingDateForForm,
@@ -148,8 +149,12 @@ export default function TrainingScreen() {
 	// Generowanie dni kalendarza (-14 do +45)
 	const calendarDays = useMemo(() => {
 		const days = [];
-		const base = new Date();
-		base.setHours(0, 0, 0, 0);
+		const baseParts = todayDateKey.split("-").map(Number);
+		const base = new Date(Date.UTC(
+			baseParts[0],
+			baseParts[1] - 1,
+			baseParts[2],
+		));
 
 		const dayNamesShort = ["ND", "PN", "WT", "ŚR", "CZ", "PT", "SO"];
 		const dayNamesFull = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"];
@@ -164,28 +169,28 @@ export default function TrainingScreen() {
 
 		for (let i = -14; i <= 45; i++) {
 			const d = new Date(base);
-			d.setDate(base.getDate() + i);
+			d.setUTCDate(base.getUTCDate() + i);
 
-			const y = d.getFullYear();
-			const m = String(d.getMonth() + 1).padStart(2, "0");
-			const dayNum = String(d.getDate()).padStart(2, "0");
+			const y = d.getUTCFullYear();
+			const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+			const dayNum = String(d.getUTCDate()).padStart(2, "0");
 			const key = `${y}-${m}-${dayNum}`;
 
 			days.push({
 				date: d,
 				dateKey: key,
-				dayOfWeekShort: dayNamesShort[d.getDay()],
-				dayOfWeekFull: dayNamesFull[d.getDay()],
-				dayNumber: d.getDate(),
-				monthName: monthNames[d.getMonth()],
-				monthNameNom: monthNamesNom[d.getMonth()],
+				dayOfWeekShort: dayNamesShort[d.getUTCDay()],
+				dayOfWeekFull: dayNamesFull[d.getUTCDay()],
+				dayNumber: d.getUTCDate(),
+				monthName: monthNames[d.getUTCMonth()],
+				monthNameNom: monthNamesNom[d.getUTCMonth()],
 				year: y,
-				isToday: i === 0,
+				isToday: key === todayDateKey,
 				index: i + 14,
 			});
 		}
 		return days;
-	}, []);
+	}, [todayDateKey]);
 
 	const selectedDayInfo = useMemo(() => {
 		return calendarDays.find((d) => d.dateKey === selectedDateKey) || calendarDays[14];
@@ -459,17 +464,17 @@ export default function TrainingScreen() {
 	];
 
 	const processEvents = (eventsList: any[], type: "training" | "match") => {
-		const now = new Date();
-		now.setHours(0, 0, 0, 0);
+		const todayKey = getWarsawWallClock(new Date())?.dateKey ?? "";
 
 		const upcoming: { event: any; date: Date | null }[] = [];
 		const past: { event: any; date: Date | null }[] = [];
 
 		eventsList.forEach((e) => {
 			const d = parseScheduleDate(e, type);
-			if (!d) {
+			const dateKey = getScheduleDateKey(d);
+			if (!d || !dateKey) {
 				upcoming.push({ event: e, date: null });
-			} else if (d >= now) {
+			} else if (dateKey >= todayKey) {
 				upcoming.push({ event: e, date: d });
 			} else {
 				past.push({ event: e, date: d });
@@ -698,8 +703,11 @@ export default function TrainingScreen() {
 			}
 
 			if (eventType === "training") {
-				if (isValidDateKey(formTrainingDateKey)) {
-					setSelectedDateKey(formTrainingDateKey);
+				const savedDateKey = trainingDateTime
+					? getScheduleDateKey(new Date(trainingDateTime.starts_at))
+					: null;
+				if (savedDateKey) {
+					setSelectedDateKey(savedDateKey);
 				}
 			}
 

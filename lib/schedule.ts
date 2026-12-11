@@ -6,8 +6,6 @@ export interface ScheduleEvent {
 	match_date?: string | null;
 }
 
-const WARSAW_TIME_ZONE = "Europe/Warsaw";
-
 const MONTHS_BY_NAME: Record<string, number> = {
 	styczeń: 1,
 	styczen: 1,
@@ -94,7 +92,7 @@ export interface TrainingFormDateTime {
 	hour: string;
 }
 
-interface DateParts {
+export interface DateParts {
 	year: number;
 	month: number;
 	day: number;
@@ -120,43 +118,21 @@ function hasValidDateParts(
 	);
 }
 
-const warsawFormatter = new Intl.DateTimeFormat("pl-PL", {
-	timeZone: WARSAW_TIME_ZONE,
-	year: "numeric",
-	month: "2-digit",
-	day: "2-digit",
-	hour: "2-digit",
-	minute: "2-digit",
-	second: "2-digit",
-	hourCycle: "h23",
-	weekday: "short",
-});
+export function getWarsawParts(date: Date): DateParts | null {
+	const timestamp = date.getTime();
+	if (!Number.isFinite(timestamp)) return null;
 
-function getWarsawParts(date: Date): DateParts | null {
-	if (!Number.isFinite(date.getTime())) return null;
-
-	const values: Partial<DateParts> = {};
-	for (const part of warsawFormatter.formatToParts(date)) {
-		if (part.type === "year") values.year = Number(part.value);
-		if (part.type === "month") values.month = Number(part.value);
-		if (part.type === "day") values.day = Number(part.value);
-		if (part.type === "hour") values.hour = Number(part.value);
-		if (part.type === "minute") values.minute = Number(part.value);
-		if (part.type === "second") values.second = Number(part.value);
-	}
-
-	if (
-		values.year === undefined ||
-		values.month === undefined ||
-		values.day === undefined ||
-		values.hour === undefined ||
-		values.minute === undefined ||
-		values.second === undefined
-	) {
-		return null;
-	}
-
-	return values as DateParts;
+	const local = new Date(
+		timestamp + getWarsawOffsetMinutes(timestamp) * 60_000,
+	);
+	return {
+		year: local.getUTCFullYear(),
+		month: local.getUTCMonth() + 1,
+		day: local.getUTCDate(),
+		hour: local.getUTCHours(),
+		minute: local.getUTCMinutes(),
+		second: local.getUTCSeconds(),
+	};
 }
 
 function createWarsawDate(
@@ -169,37 +145,21 @@ function createWarsawDate(
 	if (!hasValidDateParts(year, month, day, hour, minute)) return null;
 
 	const desiredTimestamp = Date.UTC(year, month - 1, day, hour, minute, 0);
-	let candidate = new Date(desiredTimestamp);
-
-	for (let iteration = 0; iteration < 3; iteration++) {
-		const parts = getWarsawParts(candidate);
-		if (!parts) return null;
-		const representedTimestamp = Date.UTC(
-			parts.year,
-			parts.month - 1,
-			parts.day,
-			parts.hour,
-			parts.minute,
-			parts.second,
-		);
-		const difference = desiredTimestamp - representedTimestamp;
-		if (difference === 0) break;
-		candidate = new Date(candidate.getTime() + difference);
+	for (const offset of [120, 60]) {
+		const candidate = new Date(desiredTimestamp - offset * 60_000);
+		const result = getWarsawParts(candidate);
+		if (
+			result?.year === year &&
+			result.month === month &&
+			result.day === day &&
+			result.hour === hour &&
+			result.minute === minute
+		) {
+			return candidate;
+		}
 	}
 
-	const result = getWarsawParts(candidate);
-	if (
-		!result ||
-		result.year !== year ||
-		result.month !== month ||
-		result.day !== day ||
-		result.hour !== hour ||
-		result.minute !== minute
-	) {
-		return null;
-	}
-
-	return candidate;
+	return null;
 }
 
 function parseClock(value: string): { hour: number; minute: number } | null {
@@ -242,7 +202,7 @@ function parseIsoTimestamp(value: string): Date | null {
 
 export function parseLegacyTrainingTime(
 	value: string | null | undefined,
-	referenceYear = getWarsawParts(new Date())?.year ?? new Date().getFullYear(),
+	referenceYear = getWarsawParts(new Date())!.year,
 ): Date | null {
 	const text = value?.trim();
 	if (!text) return null;
@@ -361,15 +321,11 @@ function getWarsawOffsetMinutes(timestamp: number): number {
 export function getWarsawWallClock(
 	date: Date,
 ): TrainingFormDateTime | null {
-	if (!Number.isFinite(date.getTime())) return null;
-	let offset = 60;
-	for (let iteration = 0; iteration < 2; iteration++) {
-		offset = getWarsawOffsetMinutes(date.getTime() + offset * 60_000);
-	}
-	const local = new Date(date.getTime() + offset * 60_000);
+	const parts = getWarsawParts(date);
+	if (!parts) return null;
 	return {
-		dateKey: `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}-${String(local.getUTCDate()).padStart(2, "0")}`,
-		hour: `${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}`,
+		dateKey: `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`,
+		hour: `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`,
 	};
 }
 
