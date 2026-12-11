@@ -32,6 +32,18 @@ import {
 	isActiveAcademyTeam,
 } from "../../constants/teams";
 import { Team, Training, Match } from "../../types";
+import {
+	compareScheduleDates,
+	createScheduleDateFromKey,
+	formatClockTime,
+	formatScheduleDateTime,
+	formatTrainingDateTime,
+	getEventDateKey,
+	getScheduleDateKey,
+	parseScheduleDate,
+	roundScheduleDateToHalfHour,
+	setScheduleTime,
+} from "../../lib/schedule";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CALENDAR_PADDING = 12;
@@ -74,11 +86,7 @@ export default function TrainingScreen() {
 
 	// Dzisiejsza data jako klucz YYYY-MM-DD
 	const todayDateKey = useMemo(() => {
-		const now = new Date();
-		const y = now.getFullYear();
-		const m = String(now.getMonth() + 1).padStart(2, "0");
-		const d = String(now.getDate()).padStart(2, "0");
-		return `${y}-${m}-${d}`;
+		return getScheduleDateKey(new Date()) || "";
 	}, []);
 
 	// Wybrany dzień na kalendarzu (domyślnie Dzisiaj)
@@ -95,7 +103,7 @@ export default function TrainingScreen() {
 	const [formTitle, setFormTitle] = useState("");
 	const [formDescription, setFormDescription] = useState("");
 	const [formCoach, setFormCoach] = useState("");
-	const [formTime, setFormTime] = useState("");
+	const [formTrainingDate, setFormTrainingDate] = useState<Date | null>(null);
 	const [formLocation, setFormLocation] = useState("");
 	const [formMaxCapacity, setFormMaxCapacity] = useState("15");
 	const [formTeamId, setFormTeamId] = useState("");
@@ -343,70 +351,16 @@ export default function TrainingScreen() {
 		fetchData();
 	};
 
-	const getEventDateKey = (event: any, type: "training" | "match"): string | null => {
-		if (type === "match" && event.match_date) {
-			const d = new Date(event.match_date);
-			if (!isNaN(d.getTime())) {
-				const y = d.getFullYear();
-				const m = String(d.getMonth() + 1).padStart(2, "0");
-				const day = String(d.getDate()).padStart(2, "0");
-				return `${y}-${m}-${day}`;
-			}
-		}
-		if (type === "training" && event.time) {
-			const iso = event.time.match(/(\d{4})-(\d{2})-(\d{2})/);
-			if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-
-			const dot = event.time.match(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/);
-			if (dot) {
-				const day = String(dot[1]).padStart(2, "0");
-				const mo = String(dot[2]).padStart(2, "0");
-				return `${dot[3]}-${mo}-${day}`;
-			}
-
-			const polishMonths: Record<string, string> = {
-				stycz: "01", lut: "02", mar: "03", kwie: "04", maj: "05", czerw: "06",
-				lip: "07", sierp: "08", wrzes: "09", wrześ: "09", paźdz: "10", pazdz: "10",
-				list: "11", grud: "12"
-			};
-			const textMatch = event.time.match(/(\d{1,2})\s+([a-ząćęłńóśźż]+)(?:\s+(\d{4}))?/i);
-			if (textMatch) {
-				const day = String(textMatch[1]).padStart(2, "0");
-				const monthStr = textMatch[2].toLowerCase();
-				const yr = textMatch[3] || String(new Date().getFullYear());
-				for (const [prefix, moNum] of Object.entries(polishMonths)) {
-					if (monthStr.startsWith(prefix)) {
-						return `${yr}-${moNum}-${day}`;
-					}
-				}
-			}
-		}
-		return null;
-	};
-
-	const parseEventDate = (event: any, type: "training" | "match"): Date | null => {
-		if (type === "match") {
-			if (!event.match_date) return null;
-			return new Date(event.match_date);
-		}
-		if (!event.time) return null;
-		const match = event.time.match(/(\d{2})[.\/](\d{2})[.\/](\d{4})/);
-		if (match) {
-			const [, day, month, year] = match;
-			const timeMatch = event.time.match(/(\d{2}):(\d{2})/);
-			const hours = timeMatch ? parseInt(timeMatch[1]) : 12;
-			const mins = timeMatch ? parseInt(timeMatch[2]) : 0;
-			return new Date(parseInt(year), parseInt(month) - 1, parseInt(day), hours, mins);
-		}
-		return null;
-	};
-
 	const selectedDayTrainings = useMemo(() => {
-		return visibleTrainings.filter((t) => getEventDateKey(t, "training") === selectedDateKey);
+		return visibleTrainings
+			.filter((t) => getEventDateKey(t, "training") === selectedDateKey)
+			.sort((left, right) => compareScheduleDates(left, right, "training"));
 	}, [visibleTrainings, selectedDateKey]);
 
 	const selectedDayMatches = useMemo(() => {
-		return visibleMatches.filter((m) => getEventDateKey(m, "match") === selectedDateKey);
+		return visibleMatches
+			.filter((m) => getEventDateKey(m, "match") === selectedDateKey)
+			.sort((left, right) => compareScheduleDates(left, right, "match"));
 	}, [visibleMatches, selectedDateKey]);
 
 	const totalEventsOnSelectedDay = selectedDayTrainings.length + selectedDayMatches.length;
@@ -490,7 +444,7 @@ export default function TrainingScreen() {
 		const past: { event: any; date: Date | null }[] = [];
 
 		eventsList.forEach((e) => {
-			const d = parseEventDate(e, type);
+			const d = parseScheduleDate(e, type);
 			if (!d) {
 				upcoming.push({ event: e, date: null });
 			} else if (d >= now) {
@@ -501,23 +455,14 @@ export default function TrainingScreen() {
 		});
 
 		upcoming.sort((a, b) => {
-			if (!a.date) return 1;
-			if (!b.date) return -1;
-			return a.date.getTime() - b.date.getTime();
+			return compareScheduleDates(a.event, b.event, type);
 		});
 
 		past.sort((a, b) => {
-			if (!a.date) return 1;
-			if (!b.date) return -1;
-			return b.date.getTime() - a.date.getTime();
+			return compareScheduleDates(a.event, b.event, type, "desc");
 		});
 
 		return { upcoming, past };
-	};
-
-	const formatMinutes = (date: Date) => {
-		const minutes = date.getMinutes();
-		return minutes < 15 || minutes >= 45 ? "00" : "30";
 	};
 
 	const openAddDialog = () => {
@@ -538,8 +483,7 @@ export default function TrainingScreen() {
 		setFormDescription("");
 		setFormCoach(coachName);
 
-		const dayInfo = selectedDayInfo || calendarDays[14];
-		setFormTime(`${dayInfo.dayOfWeekFull}, ${dayInfo.dayNumber} ${dayInfo.monthName} 17:00`);
+		setFormTrainingDate(createScheduleDateFromKey(selectedDateKey, 17, 0));
 		setFormLocation(CLUB_LOCATIONS[1].address);
 		setFormMaxCapacity("15");
 		setFormTeamId(defaultTeamId);
@@ -567,7 +511,7 @@ export default function TrainingScreen() {
 			setFormTitle(event.title || "");
 			setFormDescription(event.description || "");
 			setFormCoach(event.coach || "");
-			setFormTime(event.time || "");
+			setFormTrainingDate(parseScheduleDate(event, "training"));
 			setFormLocation(event.location || "");
 			setFormMaxCapacity(event.max_capacity?.toString() || "15");
 			setFormTeamId(event.team_id?.toString() || "");
@@ -604,9 +548,17 @@ export default function TrainingScreen() {
 		setFormError("");
 
 		try {
+			const trainingStartsAt =
+				formTrainingDate && Number.isFinite(formTrainingDate.getTime())
+					? formTrainingDate.toISOString()
+					: null;
+			const trainingLegacyTime = formTrainingDate
+				? formatTrainingDateTime(formTrainingDate)
+				: "";
+
 			if (editEventId !== null) {
 				if (eventType === "training") {
-					if (!formTitle || !formTime || !formLocation) {
+					if (!formTitle || !trainingStartsAt || !formLocation) {
 						throw new Error("Proszę wypełnić Tytuł, Termin oraz Miejsce");
 					}
 					const { error } = await supabase
@@ -615,7 +567,8 @@ export default function TrainingScreen() {
 							title: formTitle,
 							description: formDescription,
 							coach: formCoach,
-							time: formTime,
+							time: trainingLegacyTime,
+							starts_at: trainingStartsAt,
 							location: formLocation,
 							max_capacity: parseInt(formMaxCapacity) || 15,
 							team_id: parseInt(formTeamId),
@@ -643,15 +596,16 @@ export default function TrainingScreen() {
 					if (!formTitle || !formLocation) {
 						throw new Error("Proszę wypełnić Tytuł oraz Miejsce");
 					}
-					if (!formTime) {
-						throw new Error("Proszę podać termin treningu");
+					if (!trainingStartsAt) {
+						throw new Error("Proszę wybrać poprawną datę i godzinę treningu");
 					}
 					const { error } = await supabase.from("trainings").insert([
 						{
 							title: formTitle,
 							description: formDescription,
 							coach: formCoach,
-							time: formTime,
+							time: trainingLegacyTime,
+							starts_at: trainingStartsAt,
 							location: formLocation,
 							max_capacity: parseInt(formMaxCapacity) || 15,
 							team_id: parseInt(formTeamId),
@@ -723,16 +677,6 @@ export default function TrainingScreen() {
 		return team ? team.name : `Grupa #${teamId}`;
 	};
 
-	const formatMatchDateTime = (dateString: string) => {
-		if (!dateString) return "";
-		const d = new Date(dateString);
-		const day = String(d.getDate()).padStart(2, "0");
-		const month = String(d.getMonth() + 1).padStart(2, "0");
-		const hours = String(d.getHours()).padStart(2, "0");
-		const mins = String(d.getMinutes()).padStart(2, "0");
-		return `${day}.${month}, ${hours}:${mins}`;
-	};
-
 	if (loading) {
 		return (
 			<View style={styles.loadingContainer}>
@@ -776,7 +720,9 @@ export default function TrainingScreen() {
 					<View style={styles.eventTopRow}>
 						<View style={styles.timeTag}>
 							<MaterialCommunityIcons name="clock-outline" size={15} color={COLORS.primary} />
-							<Text style={styles.timeTagText}>{training.time}</Text>
+							<Text style={styles.timeTagText}>
+								{formatScheduleDateTime(training, "training", training.time)}
+							</Text>
 						</View>
 						<View style={styles.teamTag}>
 							<Text style={styles.teamTagText} numberOfLines={1}>{getTeamName(training.team_id)}</Text>
@@ -879,7 +825,7 @@ export default function TrainingScreen() {
 					<View style={styles.eventBottomRow}>
 						<View style={styles.metaChip}>
 							<MaterialCommunityIcons name="calendar-clock" size={15} color={COLORS.textLight} />
-							<Text style={styles.metaChipText}>{formatMatchDateTime(match.match_date)}</Text>
+							<Text style={styles.metaChipText}>{formatScheduleDateTime(match, "match")}</Text>
 						</View>
 
 						<View style={styles.metaChip}>
@@ -1532,7 +1478,7 @@ export default function TrainingScreen() {
 											<MaterialCommunityIcons name="clock-outline" size={20} color={COLORS.primary} />
 											<View style={{ flex: 1 }}>
 												<Text style={styles.dropdownSelectedText}>
-													{formTime ? formTime.split(" ").slice(-1)[0] : "17:00"}
+													{formatClockTime(formTrainingDate) || "17:00"}
 												</Text>
 											</View>
 											<MaterialIcons
@@ -1545,16 +1491,19 @@ export default function TrainingScreen() {
 										{hourDropdownOpen && (
 											<View style={styles.dropdownBody}>
 												{["15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"].map((hour) => {
-													const isSelected = formTime.includes(hour);
+													const isSelected = formatClockTime(formTrainingDate) === hour;
 													return (
 														<TouchableOpacity
 															key={hour}
 															activeOpacity={0.8}
 															onPress={() => {
-																const base = formTime
-																	? formTime.replace(/\s\d{1,2}:\d{2}$/, "")
-																	: `${selectedDayInfo.dayOfWeekFull}, ${selectedDayInfo.dayNumber} ${selectedDayInfo.monthName}`;
-																setFormTime(`${base} ${hour}`);
+																setFormTrainingDate(
+																	setScheduleTime(
+																		formTrainingDate,
+																		hour,
+																		selectedDateKey,
+																	),
+																);
 																setHourDropdownOpen(false);
 															}}
 															style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
@@ -1585,7 +1534,11 @@ export default function TrainingScreen() {
 									>
 										<MaterialIcons name="event" size={20} color={COLORS.primary} />
 										<View style={{ flex: 1 }}>
-											<Text style={styles.dropdownSelectedText}>{formTime || "Wybierz datę i godzinę..."}</Text>
+											<Text style={styles.dropdownSelectedText}>
+												{formTrainingDate
+													? formatTrainingDateTime(formTrainingDate)
+													: "Wybierz poprawną datę i godzinę..."}
+											</Text>
 										</View>
 										<MaterialIcons name="edit-calendar" size={20} color={COLORS.textLight} />
 									</TouchableOpacity>
@@ -1755,7 +1708,9 @@ export default function TrainingScreen() {
 					const m = String(date.getMonth() + 1).padStart(2, "0");
 					const d = String(date.getDate()).padStart(2, "0");
 					const h = String(date.getHours()).padStart(2, "0");
-					const min = formatMinutes(date);
+					const min = date.getMinutes() < 15 || date.getMinutes() >= 45
+						? "00"
+						: "30";
 					setFormDate(`${y}-${m}-${d} ${h}:${min}`);
 				}}
 				onCancel={() => setMatchDatePickerVisible(false)}
@@ -1764,20 +1719,11 @@ export default function TrainingScreen() {
 
 			<DateTimePickerModal
 				isVisible={isTrainingDatePickerVisible}
+				date={formTrainingDate || undefined}
 				mode="datetime"
 				onConfirm={(date) => {
 					setTrainingDatePickerVisible(false);
-					const dayNames = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"];
-					const monthNames = [
-						"stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
-						"lipca", "sierpnia", "września", "października", "listopada", "grudnia"
-					];
-					const dayName = dayNames[date.getDay()];
-					const day = date.getDate();
-					const monthName = monthNames[date.getMonth()];
-					const h = String(date.getHours()).padStart(2, "0");
-					const min = formatMinutes(date);
-					setFormTime(`${dayName}, ${day} ${monthName} ${h}:${min}`);
+					setFormTrainingDate(roundScheduleDateToHalfHour(date));
 				}}
 				onCancel={() => setTrainingDatePickerVisible(false)}
 				locale="pl_PL"
