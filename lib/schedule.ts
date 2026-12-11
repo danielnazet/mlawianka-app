@@ -1,4 +1,5 @@
 export type ScheduleKind = "training" | "match";
+export const TRAINING_DATE_PICKER_MODE = "date" as const;
 
 export interface ScheduleEvent {
 	starts_at?: string | null;
@@ -366,6 +367,43 @@ export function setScheduleTime(
 		parts?.day ?? Number(fallbackDateKey.slice(8, 10)),
 		hour,
 		minute,
+	);
+}
+
+export function mergeTrainingDateWithTime(
+	selectedDate: Date | null,
+	currentDate: Date | null,
+	fallbackDateKey: string,
+	fallbackHour = "17:00",
+): Date | null {
+	const currentParts = currentDate && Number.isFinite(currentDate.getTime())
+		? getWarsawParts(currentDate)
+		: null;
+
+	if (!selectedDate || !Number.isFinite(selectedDate.getTime())) {
+		const fallbackTime = parseClock(fallbackHour);
+		if (!fallbackTime) return null;
+
+		return currentParts
+			? currentDate
+			: createScheduleDateFromKey(
+				fallbackDateKey,
+				fallbackTime.hour,
+				fallbackTime.minute,
+			);
+	}
+
+	const time = currentParts
+		? { hour: currentParts.hour, minute: currentParts.minute }
+		: parseClock(fallbackHour);
+	if (!time) return currentParts ? currentDate : null;
+
+	return createWarsawDate(
+		selectedDate.getFullYear(),
+		selectedDate.getMonth() + 1,
+		selectedDate.getDate(),
+		time.hour,
+		time.minute,
 	);
 }
 

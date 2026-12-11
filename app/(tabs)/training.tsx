@@ -44,8 +44,9 @@ import {
 	getScheduleDateKey,
 	parseScheduleDate,
 	parseTrainingDateForForm,
-	roundScheduleDateToHalfHour,
+	mergeTrainingDateWithTime,
 	setScheduleTime,
+	TRAINING_DATE_PICKER_MODE,
 } from "../../lib/schedule";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -121,6 +122,8 @@ export default function TrainingScreen() {
 	const [actionLoading, setActionLoading] = useState(false);
 
 	const isCoachOrAdmin = profile?.role === "admin" || profile?.role === "coach";
+	const isTrainingDateValid =
+		createTrainingDateTimePayload(formTrainingDate) !== null;
 
 	const calendarListRef = useRef<FlatList>(null);
 	const fadeAnim = useState(new Animated.Value(1))[0];
@@ -546,6 +549,24 @@ export default function TrainingScreen() {
 		setTrainingDatePickerVisible(false);
 		setMatchDatePickerVisible(false);
 		setHourDropdownOpen(false);
+		setFormError("");
+	};
+
+	const handleTrainingDateConfirm = (selectedDate: Date) => {
+		setTrainingDatePickerVisible(false);
+
+		if (!Number.isFinite(selectedDate?.getTime())) {
+			setFormError("Nie udało się odczytać wybranej daty. Wybierz termin ponownie.");
+			return;
+		}
+
+		setFormTrainingDate((currentDate) => (
+			mergeTrainingDateWithTime(
+				selectedDate,
+				currentDate,
+				selectedDateKey,
+			) ?? currentDate
+		));
 		setFormError("");
 	};
 
@@ -1511,13 +1532,14 @@ export default function TrainingScreen() {
 															key={hour}
 															activeOpacity={0.8}
 															onPress={() => {
-																setFormTrainingDate(
+																setFormTrainingDate((currentDate) => (
 																	setScheduleTime(
-																		formTrainingDate,
+																		currentDate,
 																		hour,
 																		selectedDateKey,
-																	),
-																);
+																	) ?? currentDate
+																));
+																setFormError("");
 																setHourDropdownOpen(false);
 															}}
 															style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
@@ -1686,8 +1708,15 @@ export default function TrainingScreen() {
 						<TouchableOpacity
 							activeOpacity={0.85}
 							onPress={handleAddOrEditEvent}
-							disabled={actionLoading}
-							style={styles.modalSubmitBtn}
+							disabled={actionLoading || (
+								eventType === "training" && !isTrainingDateValid
+							)}
+							style={[
+								styles.modalSubmitBtn,
+								eventType === "training" &&
+									!isTrainingDateValid &&
+									{ opacity: 0.5 },
+							]}
 						>
 							{actionLoading ? (
 								<ActivityIndicator size="small" color={COLORS.white} />
@@ -1734,13 +1763,9 @@ export default function TrainingScreen() {
 			<DateTimePickerModal
 				isVisible={isTrainingDatePickerVisible}
 				date={formTrainingDate ?? createScheduleDateFromKey(selectedDateKey, 17, 0) ?? new Date()}
-				mode="datetime"
+				mode={TRAINING_DATE_PICKER_MODE}
 				display={Platform.OS === "ios" ? "spinner" : "default"}
-				is24Hour
-				onConfirm={(date) => {
-					setTrainingDatePickerVisible(false);
-					setFormTrainingDate(roundScheduleDateToHalfHour(date));
-				}}
+				onConfirm={handleTrainingDateConfirm}
 				onCancel={() => setTrainingDatePickerVisible(false)}
 				locale="pl_PL"
 			/>
