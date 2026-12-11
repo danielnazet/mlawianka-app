@@ -11,21 +11,19 @@ import {
 	Animated,
 	FlatList,
 	Dimensions,
-	Pressable,
 } from "react-native";
 import {
 	Card,
 	Text,
 	Button,
-	Portal,
-	Dialog,
-	TextInput,
 } from "react-native-paper";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
-import DateTimePickerModal from "react-native-modal-datetime-picker";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
+import EventEditor, {
+	type EventEditorLocation,
+} from "../../components/schedule/EventEditor";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
 import {
@@ -36,18 +34,13 @@ import { Team, Training, Match } from "../../types";
 import {
 	compareScheduleDates,
 	createTrainingDateTimePayloadFromForm,
-	formatCalendarMonthLabel,
 	formatScheduleDateTime,
-	formatTrainingDateTimeFromForm,
-	getCalendarMonthDays,
-	getCalendarMonthKey,
 	getEventDateKey,
 	getScheduleDateKey,
 	getWarsawWallClock,
 	parseScheduleDate,
 	parseTrainingDateForForm,
 	isValidDateKey,
-	shiftCalendarMonth,
 } from "../../lib/schedule";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -99,11 +92,6 @@ export default function TrainingScreen() {
 
 	// Stan formularza wydarzenia
 	const [dialogVisible, setDialogVisible] = useState(false);
-	const [isMatchDatePickerVisible, setMatchDatePickerVisible] = useState(false);
-	const [isTrainingCalendarOpen, setTrainingCalendarOpen] = useState(false);
-	const [trainingCalendarMonth, setTrainingCalendarMonth] = useState(
-		todayDateKey.slice(0, 7),
-	);
 	const [showPastTrainings, setShowPastTrainings] = useState(false);
 	const [showPastMatches, setShowPastMatches] = useState(false);
 	const [editEventId, setEditEventId] = useState<number | null>(null);
@@ -120,12 +108,7 @@ export default function TrainingScreen() {
 	const [formDate, setFormDate] = useState("");
 	const [formResult, setFormResult] = useState("");
 	const [formError, setFormError] = useState("");
-	const [teamDropdownOpen, setTeamDropdownOpen] = useState(false);
-	const [templateDropdownOpen, setTemplateDropdownOpen] = useState(false);
-	const [locationDropdownOpen, setLocationDropdownOpen] = useState(false);
-	const [hourDropdownOpen, setHourDropdownOpen] = useState(false);
 	const [actionLoading, setActionLoading] = useState(false);
-	const [trainingCalendarGridWidth, setTrainingCalendarGridWidth] = useState(308);
 
 	const isCoachOrAdmin = profile?.role === "admin" || profile?.role === "coach";
 	const isTrainingDateValid =
@@ -133,15 +116,6 @@ export default function TrainingScreen() {
 			formTrainingDateKey,
 			formTrainingHour,
 		) !== null;
-	const trainingCalendarDays = useMemo(
-		() => getCalendarMonthDays(trainingCalendarMonth) ?? [],
-		[trainingCalendarMonth],
-	);
-	const trainingCalendarDayWidth = Math.max(
-		44,
-		Math.floor(trainingCalendarGridWidth / 7),
-	);
-
 	const calendarListRef = useRef<FlatList>(null);
 	const fadeAnim = useState(new Animated.Value(1))[0];
 	const slideAnim = useState(new Animated.Value(0))[0];
@@ -430,7 +404,7 @@ export default function TrainingScreen() {
 		}
 	};
 
-	const CLUB_LOCATIONS = [
+	const CLUB_LOCATIONS: EventEditorLocation[] = [
 		{
 			id: "stadion",
 			name: "Stadion Miejski w Strzegowie",
@@ -514,9 +488,6 @@ export default function TrainingScreen() {
 			isValidDateKey(selectedDateKey) ? selectedDateKey : todayDateKey;
 		setFormTrainingDateKey(initialDateKey);
 		setFormTrainingHour("17:00");
-		setTrainingCalendarMonth(
-			initialDateKey.slice(0, 7),
-		);
 		setFormLocation(CLUB_LOCATIONS[1].address);
 		setFormMaxCapacity("15");
 		setFormTeamId(defaultTeamId);
@@ -524,9 +495,6 @@ export default function TrainingScreen() {
 		setFormDate(`${selectedDateKey} 17:00`);
 		setFormResult("");
 		setFormError("");
-		setTrainingCalendarOpen(false);
-		setMatchDatePickerVisible(false);
-		setHourDropdownOpen(false);
 		setDialogVisible(true);
 	};
 
@@ -554,10 +522,6 @@ export default function TrainingScreen() {
 				(isValidDateKey(selectedDateKey) ? selectedDateKey : todayDateKey);
 			setFormTrainingDateKey(dateKey);
 			setFormTrainingHour(trainingDate?.hour ?? "17:00");
-			setTrainingCalendarMonth(
-				dateKey.slice(0, 7) ??
-				selectedDateKey.slice(0, 7),
-			);
 			setFormLocation(event.location || "");
 			setFormMaxCapacity(event.max_capacity?.toString() || "15");
 			setFormTeamId(event.team_id?.toString() || "");
@@ -575,42 +539,17 @@ export default function TrainingScreen() {
 			setFormResult(event.result || "");
 		}
 
-		setTrainingCalendarOpen(false);
-		setMatchDatePickerVisible(false);
-		setHourDropdownOpen(false);
 		setDialogVisible(true);
 	};
 
 	const closeEventDialog = () => {
 		setDialogVisible(false);
-		setTrainingCalendarOpen(false);
-		setMatchDatePickerVisible(false);
-		setHourDropdownOpen(false);
-		setFormError("");
-	};
-
-	const handleTrainingDaySelect = (dateKey: string) => {
-		if (!isValidDateKey(dateKey)) {
-			setFormError("Nie udało się wybrać tego dnia. Wybierz inną datę.");
-			return;
-		}
-
-		setFormTrainingDateKey(dateKey);
-		setTrainingCalendarMonth(dateKey.slice(0, 7));
-		setFormError("");
-	};
-
-	const openTrainingCalendar = () => {
-		const activeDateKey = formTrainingDateKey || selectedDateKey;
-		setTrainingCalendarMonth(
-			getCalendarMonthKey(activeDateKey) ?? todayDateKey.slice(0, 7),
-		);
-		setTrainingCalendarOpen((open) => !open);
-		setHourDropdownOpen(false);
 		setFormError("");
 	};
 
 	const handleAddOrEditEvent = async () => {
+		if (actionLoading) return;
+
 		if (!formTeamId) {
 			setFormError("Proszę wybrać zespół.");
 			return;
@@ -1311,640 +1250,45 @@ export default function TrainingScreen() {
 				</ScrollView>
 			</Animated.View>
 
-			{/* Dialog Dodawania/Edycji Wydarzenia (Responsywne Drop Menu) */}
-			<Portal>
-				<Dialog
-					visible={dialogVisible}
-					onDismiss={closeEventDialog}
-					style={styles.responsiveDialog}
-				>
-					<View style={styles.dialogHeaderRow}>
-						<View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-							<View style={styles.dialogHeaderIcon}>
-								<MaterialCommunityIcons
-									name={eventType === "training" ? "soccer" : "trophy-outline"}
-									size={22}
-									color={COLORS.primary}
-								/>
-							</View>
-							<Text style={styles.dialogTitleText}>
-								{editEventId !== null
-									? (eventType === "training" ? "Edycja treningu" : "Edycja meczu")
-									: "Nowe wydarzenie"}
-							</Text>
-						</View>
-						<TouchableOpacity
-							onPress={closeEventDialog}
-							hitSlop={8}
-							style={styles.dialogCloseBtn}
-						>
-							<MaterialIcons name="close" size={20} color={COLORS.textLight} />
-						</TouchableOpacity>
-					</View>
-
-					<Dialog.ScrollArea style={styles.dialogScrollArea}>
-						<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 12, gap: 14 }}>
-							{formError ? (
-								<View style={styles.errorBanner}>
-									<MaterialIcons name="error-outline" size={20} color="#dc2626" />
-									<Text style={styles.errorBannerText}>{formError}</Text>
-								</View>
-							) : null}
-
-							{/* Przełącznik Trening / Mecz */}
-							{editEventId === null && (
-								<View style={styles.formTypeSwitchWrapper}>
-									<TouchableOpacity
-										activeOpacity={0.8}
-										onPress={() => {
-											setEventType("training");
-											setMatchDatePickerVisible(false);
-										}}
-										style={[styles.formTypeBtn, eventType === "training" && styles.formTypeBtnActive]}
-									>
-										<MaterialCommunityIcons
-											name="soccer"
-											size={18}
-											color={eventType === "training" ? COLORS.white : COLORS.textLight}
-											style={{ marginRight: 6 }}
-										/>
-										<Text style={[styles.formTypeBtnText, eventType === "training" && styles.formTypeBtnTextActive]}>
-											Trening
-										</Text>
-									</TouchableOpacity>
-
-									<TouchableOpacity
-										activeOpacity={0.8}
-										onPress={() => {
-											setEventType("match");
-											setTrainingCalendarOpen(false);
-											setHourDropdownOpen(false);
-										}}
-										style={[styles.formTypeBtn, eventType === "match" && styles.formTypeBtnActive]}
-									>
-										<MaterialCommunityIcons
-											name="trophy-outline"
-											size={18}
-											color={eventType === "match" ? COLORS.white : COLORS.textLight}
-											style={{ marginRight: 6 }}
-										/>
-										<Text style={[styles.formTypeBtnText, eventType === "match" && styles.formTypeBtnTextActive]}>
-											Mecz / sparing
-										</Text>
-									</TouchableOpacity>
-								</View>
-							)}
-
-							{/* 1. DROP MENU: Wybór Drużyny */}
-							<View style={styles.dropdownContainer}>
-								<Text style={styles.fieldSectionLabel}>Drużyna / Grupa:</Text>
-								{managedTeams.length <= 1 ? (
-									<View style={[styles.dropdownHeader, { backgroundColor: "#f1f5f9" }]}>
-										<MaterialCommunityIcons name="shield-account" size={20} color={COLORS.primary} />
-										<View style={{ flex: 1 }}>
-											<Text style={[styles.dropdownSelectedText, { color: COLORS.textDark }]}>
-												{formTeamId ? getTeamName(parseInt(formTeamId)) : (managedTeams[0]?.name || "Brak przypisanego zespołu")}
-											</Text>
-											{profile?.role === "coach" && (
-												<Text style={{ fontSize: 11, color: COLORS.textLight, fontFamily: FONTS.regular }}>
-													Twój przypisany zespół
-												</Text>
-											)}
-										</View>
-										<MaterialCommunityIcons name="lock-outline" size={18} color={COLORS.textLight} />
-									</View>
-								) : (
-									<>
-										<TouchableOpacity
-											activeOpacity={0.85}
-											onPress={() => {
-												setTeamDropdownOpen(!teamDropdownOpen);
-												setTemplateDropdownOpen(false);
-												setLocationDropdownOpen(false);
-												setHourDropdownOpen(false);
-											}}
-											style={[styles.dropdownHeader, teamDropdownOpen && styles.dropdownHeaderActive]}
-										>
-											<MaterialCommunityIcons name="shield-outline" size={20} color={COLORS.primary} />
-											<View style={{ flex: 1 }}>
-												<Text style={styles.dropdownSelectedText}>
-													{formTeamId ? getTeamName(parseInt(formTeamId)) : "Wybierz zespół..."}
-												</Text>
-											</View>
-											<MaterialIcons
-												name={teamDropdownOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"}
-												size={22}
-												color={COLORS.textLight}
-											/>
-										</TouchableOpacity>
-
-										{teamDropdownOpen && (
-											<View style={styles.dropdownBody}>
-												{managedTeams.map((t) => {
-													const isSelected = formTeamId === t.id.toString();
-													return (
-														<TouchableOpacity
-															key={t.id}
-															activeOpacity={0.8}
-															onPress={() => {
-																setFormTeamId(t.id.toString());
-																setTeamDropdownOpen(false);
-															}}
-															style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-														>
-															<MaterialCommunityIcons
-																name="shield-outline"
-																size={18}
-																color={isSelected ? COLORS.primary : COLORS.textLight}
-															/>
-															<Text style={[styles.dropdownOptionTitle, isSelected && styles.dropdownOptionTitleActive, { flex: 1 }]}>
-																{t.name}
-															</Text>
-															{isSelected && (
-																<MaterialIcons name="check" size={18} color={COLORS.primary} />
-															)}
-														</TouchableOpacity>
-													);
-												})}
-											</View>
-										)}
-									</>
-								)}
-							</View>
-
-							{eventType === "training" ? (
-								<>
-									{/* 2. DROP MENU: Szablon nazwy treningu */}
-									<View style={styles.dropdownContainer}>
-										<Text style={styles.fieldSectionLabel}>Szablon nazwy treningu:</Text>
-										<TouchableOpacity
-											activeOpacity={0.85}
-											onPress={() => {
-												setTemplateDropdownOpen(!templateDropdownOpen);
-												setTeamDropdownOpen(false);
-												setLocationDropdownOpen(false);
-												setHourDropdownOpen(false);
-											}}
-											style={[styles.dropdownHeader, templateDropdownOpen && styles.dropdownHeaderActive]}
-										>
-											<MaterialCommunityIcons name="soccer" size={20} color={COLORS.primary} />
-											<View style={{ flex: 1 }}>
-												<Text style={styles.dropdownSelectedText} numberOfLines={1}>
-													{formTitle || "Wybierz szablon lub wpisz poniżej..."}
-												</Text>
-											</View>
-											<MaterialIcons
-												name={templateDropdownOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"}
-												size={22}
-												color={COLORS.textLight}
-											/>
-										</TouchableOpacity>
-
-										{templateDropdownOpen && (
-											<View style={styles.dropdownBody}>
-												{[
-													"Trening techniczny",
-													"Trening taktyczny",
-													"Trening motoryczny",
-													"Gry wewnętrzne",
-													"Trening bramkarski",
-													"Zajęcia ogólnorozwojowe",
-												].map((tpl) => {
-													const isSelected = formTitle === tpl;
-													return (
-														<TouchableOpacity
-															key={tpl}
-															activeOpacity={0.8}
-															onPress={() => {
-																setFormTitle(tpl);
-																setTemplateDropdownOpen(false);
-															}}
-															style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-														>
-															<MaterialCommunityIcons
-																name="whistle-outline"
-																size={18}
-																color={isSelected ? COLORS.primary : COLORS.textLight}
-															/>
-															<Text style={[styles.dropdownOptionTitle, isSelected && styles.dropdownOptionTitleActive, { flex: 1 }]}>
-																{tpl}
-															</Text>
-															{isSelected && (
-																<MaterialIcons name="check" size={18} color={COLORS.primary} />
-															)}
-														</TouchableOpacity>
-													);
-												})}
-											</View>
-										)}
-									</View>
-
-									<TextInput
-										label="Nazwa treningu"
-										value={formTitle}
-										onChangeText={setFormTitle}
-										mode="outlined"
-										placeholder="np. Trening Techniczny"
-										style={styles.input}
-										outlineColor="#e2e8f0"
-										activeOutlineColor={COLORS.primary}
-										left={<TextInput.Icon icon="soccer" />}
-									/>
-
-									{/* 3. DROP MENU: Godzina treningu */}
-									<View style={styles.dropdownContainer}>
-										<Text style={styles.fieldSectionLabel}>Godzina treningu:</Text>
-										<TouchableOpacity
-											activeOpacity={0.85}
-											onPress={() => {
-												setHourDropdownOpen(!hourDropdownOpen);
-												setTeamDropdownOpen(false);
-												setTemplateDropdownOpen(false);
-												setLocationDropdownOpen(false);
-											}}
-											style={[styles.dropdownHeader, hourDropdownOpen && styles.dropdownHeaderActive]}
-										>
-											<MaterialCommunityIcons name="clock-outline" size={20} color={COLORS.primary} />
-											<View style={{ flex: 1 }}>
-												<Text style={styles.dropdownSelectedText}>
-													{formTrainingHour}
-												</Text>
-											</View>
-											<MaterialIcons
-												name={hourDropdownOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"}
-												size={22}
-												color={COLORS.textLight}
-											/>
-										</TouchableOpacity>
-
-										{hourDropdownOpen && (
-											<View style={styles.dropdownBody}>
-												{["15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"].map((hour) => {
-													const isSelected = formTrainingHour === hour;
-													return (
-														<TouchableOpacity
-															key={hour}
-															activeOpacity={0.8}
-															onPress={() => {
-																setFormTrainingHour(hour);
-																setFormError("");
-																setHourDropdownOpen(false);
-															}}
-															style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-														>
-															<MaterialCommunityIcons
-																name="clock-time-four-outline"
-																size={18}
-																color={isSelected ? COLORS.primary : COLORS.textLight}
-															/>
-															<Text style={[styles.dropdownOptionTitle, isSelected && styles.dropdownOptionTitleActive, { flex: 1 }]}>
-																{hour}
-															</Text>
-															{isSelected && (
-																<MaterialIcons name="check" size={18} color={COLORS.primary} />
-															)}
-														</TouchableOpacity>
-													);
-												})}
-											</View>
-										)}
-									</View>
-
-									{/* Pełny wybór terminu */}
-									<TouchableOpacity
-										activeOpacity={0.85}
-										style={[
-											styles.dropdownHeader,
-											isTrainingCalendarOpen && styles.dropdownHeaderActive,
-										]}
-										onPress={openTrainingCalendar}
-									>
-										<MaterialIcons name="event" size={20} color={COLORS.primary} />
-										<View style={{ flex: 1 }}>
-											<Text style={styles.dropdownSelectedText}>
-												{formTrainingDateKey
-													? formatTrainingDateTimeFromForm(
-														formTrainingDateKey,
-														formTrainingHour,
-													)
-													: "Wybierz dzień treningu"}
-											</Text>
-										</View>
-										<MaterialIcons
-											name={isTrainingCalendarOpen ? "keyboard-arrow-up" : "edit-calendar"}
-											size={20}
-											color={COLORS.textLight}
-										/>
-									</TouchableOpacity>
-
-									{isTrainingCalendarOpen && (
-										<View style={styles.trainingCalendar}>
-											<Text style={styles.trainingCalendarSelection}>
-												{formTrainingDateKey
-													? `Wybrany termin: ${formatTrainingDateTimeFromForm(
-														formTrainingDateKey,
-														formTrainingHour,
-													)}`
-													: "Wybierz dzień treningu"}
-											</Text>
-											<View style={styles.trainingCalendarHeader}>
-												<TouchableOpacity
-													onPress={() => setTrainingCalendarMonth(
-														shiftCalendarMonth(trainingCalendarMonth, -1) ??
-														trainingCalendarMonth
-													)}
-													style={styles.trainingCalendarArrow}
-												>
-													<MaterialIcons name="chevron-left" size={24} color={COLORS.primary} />
-												</TouchableOpacity>
-												<Text style={styles.trainingCalendarMonth}>
-													{formatCalendarMonthLabel(trainingCalendarMonth)}
-												</Text>
-												<TouchableOpacity
-													onPress={() => setTrainingCalendarMonth(
-														shiftCalendarMonth(trainingCalendarMonth, 1) ??
-														trainingCalendarMonth
-													)}
-													style={styles.trainingCalendarArrow}
-												>
-													<MaterialIcons name="chevron-right" size={24} color={COLORS.primary} />
-												</TouchableOpacity>
-											</View>
-											<View style={styles.trainingCalendarWeek}>
-												{["PN", "WT", "ŚR", "CZ", "PT", "SO", "ND"].map((day) => (
-													<Text
-														key={day}
-														style={[
-															styles.trainingCalendarWeekday,
-															{ width: trainingCalendarDayWidth },
-														]}
-													>
-														{day}
-													</Text>
-												))}
-											</View>
-											<View
-												style={styles.trainingCalendarGrid}
-												onLayout={(event) => {
-													setTrainingCalendarGridWidth(
-														event.nativeEvent.layout.width,
-													);
-												}}
-											>
-												{trainingCalendarDays.map((day) => {
-													const isSelected =
-														formTrainingDateKey === day.dateKey;
-													const isToday = todayDateKey === day.dateKey;
-													return (
-														<Pressable
-															key={day.dateKey}
-															accessibilityRole="button"
-															accessibilityState={{ selected: isSelected }}
-															accessibilityLabel={`${day.day} ${formatCalendarMonthLabel(
-																getCalendarMonthKey(day.dateKey) ??
-																trainingCalendarMonth,
-															)}${isSelected ? ", wybrany" : ""}`}
-															hitSlop={2}
-															onPress={() => handleTrainingDaySelect(day.dateKey)}
-															style={[
-																styles.trainingCalendarDay,
-																{ width: trainingCalendarDayWidth },
-																!day.isCurrentMonth && styles.trainingCalendarDayOutside,
-																isToday && styles.trainingCalendarDayToday,
-																isSelected && styles.trainingCalendarDaySelected,
-															]}
-														>
-															<Text
-																style={[
-																	styles.trainingCalendarDayText,
-																	!day.isCurrentMonth && styles.trainingCalendarDayTextOutside,
-																	isToday && styles.trainingCalendarDayTextToday,
-																	isSelected && styles.trainingCalendarDayTextSelected,
-																]}
-															>
-																{day.day}
-															</Text>
-															{isSelected && (
-																<MaterialIcons
-																	name="check-circle"
-																	size={15}
-																	color={COLORS.white}
-																/>
-															)}
-														</Pressable>
-													);
-												})}
-											</View>
-											<Pressable
-												accessibilityRole="button"
-												accessibilityState={{ disabled: !isTrainingDateValid }}
-												disabled={!isTrainingDateValid}
-												hitSlop={4}
-												onPress={() => {
-													if (!isTrainingDateValid) return;
-													setTrainingCalendarOpen(false);
-												}}
-												style={({ pressed }) => [
-													styles.trainingCalendarConfirm,
-													!isTrainingDateValid &&
-														styles.trainingCalendarConfirmDisabled,
-													pressed && isTrainingDateValid &&
-														styles.trainingCalendarConfirmPressed,
-												]}
-											>
-												<MaterialIcons
-													name="check"
-													size={19}
-													color={COLORS.white}
-												/>
-												<Text style={styles.trainingCalendarConfirmText}>
-													Potwierdź dzień
-												</Text>
-											</Pressable>
-										</View>
-									)}
-
-									<TextInput
-										label="Trener prowadzący"
-										value={formCoach}
-										onChangeText={setFormCoach}
-										mode="outlined"
-										style={styles.input}
-										outlineColor="#e2e8f0"
-										activeOutlineColor={COLORS.primary}
-										left={<TextInput.Icon icon="account-tie" />}
-									/>
-								</>
-							) : (
-								<>
-									<TextInput
-										label="Przeciwnik"
-										value={formOpponent}
-										onChangeText={setFormOpponent}
-										mode="outlined"
-										placeholder="np. Mławianka Mława"
-										style={styles.input}
-										outlineColor="#e2e8f0"
-										activeOutlineColor={COLORS.primary}
-										left={<TextInput.Icon icon="shield-sword-outline" />}
-									/>
-
-									<TouchableOpacity
-										activeOpacity={0.85}
-										style={styles.dropdownHeader}
-										onPress={() => setMatchDatePickerVisible(true)}
-									>
-										<MaterialIcons name="event" size={20} color={COLORS.primary} />
-										<View style={{ flex: 1 }}>
-											<Text style={styles.dropdownSelectedText}>{formDate || "Wybierz termin meczu..."}</Text>
-										</View>
-										<MaterialIcons name="edit-calendar" size={20} color={COLORS.textLight} />
-									</TouchableOpacity>
-
-									{editEventId !== null && (
-										<TextInput
-											label="Wynik meczu (opcjonalnie)"
-											value={formResult}
-											onChangeText={setFormResult}
-											mode="outlined"
-											placeholder="np. 3:1"
-											style={styles.input}
-											outlineColor="#e2e8f0"
-											activeOutlineColor={COLORS.primary}
-										/>
-									)}
-								</>
-							)}
-
-							{/* 4. DROP MENU: Miejsce / Obiekt */}
-							<View style={styles.dropdownContainer}>
-								<Text style={styles.fieldSectionLabel}>Miejsce / Obiekt:</Text>
-								<TouchableOpacity
-									activeOpacity={0.85}
-									onPress={() => {
-										setLocationDropdownOpen(!locationDropdownOpen);
-										setTeamDropdownOpen(false);
-										setTemplateDropdownOpen(false);
-										setHourDropdownOpen(false);
-									}}
-									style={[styles.dropdownHeader, locationDropdownOpen && styles.dropdownHeaderActive]}
-								>
-									<MaterialCommunityIcons name="stadium" size={20} color={COLORS.primary} />
-									<View style={{ flex: 1 }}>
-										<Text style={styles.dropdownSelectedText} numberOfLines={1}>
-											{CLUB_LOCATIONS.find((l) => l.address === formLocation || (!l.address && formLocation === "Mecz wyjazdowy"))?.name || formLocation || "Wybierz obiekt..."}
-										</Text>
-									</View>
-									<MaterialIcons
-										name={locationDropdownOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"}
-										size={22}
-										color={COLORS.textLight}
-									/>
-								</TouchableOpacity>
-
-								{locationDropdownOpen && (
-									<View style={styles.dropdownBody}>
-										{CLUB_LOCATIONS.map((loc) => {
-											const isSelected = formLocation === (loc.address || "Mecz wyjazdowy");
-											return (
-												<TouchableOpacity
-													key={loc.id}
-													activeOpacity={0.8}
-													onPress={() => {
-														setFormLocation(loc.address || "Mecz wyjazdowy");
-														setLocationDropdownOpen(false);
-													}}
-													style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-												>
-													<MaterialCommunityIcons
-														name={loc.icon as any}
-														size={18}
-														color={isSelected ? COLORS.primary : COLORS.textLight}
-													/>
-													<View style={{ flex: 1 }}>
-														<Text style={[styles.dropdownOptionTitle, isSelected && styles.dropdownOptionTitleActive]}>
-															{loc.name}
-														</Text>
-														{loc.address ? (
-															<Text style={styles.dropdownOptionSubtitle}>{loc.address}</Text>
-														) : null}
-													</View>
-													{isSelected && (
-														<MaterialIcons name="check" size={18} color={COLORS.primary} />
-													)}
-												</TouchableOpacity>
-											);
-										})}
-									</View>
-								)}
-							</View>
-						</ScrollView>
-					</Dialog.ScrollArea>
-
-					<View style={styles.modalActionRow}>
-						<TouchableOpacity
-							activeOpacity={0.75}
-							onPress={closeEventDialog}
-							style={styles.modalCancelBtn}
-						>
-							<Text style={styles.modalCancelBtnText}>Anuluj</Text>
-						</TouchableOpacity>
-
-						<TouchableOpacity
-							activeOpacity={0.85}
-							onPress={handleAddOrEditEvent}
-							disabled={actionLoading || (
-								eventType === "training" && !isTrainingDateValid
-							)}
-							style={[
-								styles.modalSubmitBtn,
-								eventType === "training" &&
-									!isTrainingDateValid &&
-									{ opacity: 0.5 },
-							]}
-						>
-							{actionLoading ? (
-								<ActivityIndicator size="small" color={COLORS.white} />
-							) : (
-								<View style={styles.modalSubmitContent}>
-									<MaterialCommunityIcons
-										name={editEventId !== null ? "check-circle" : (eventType === "training" ? "soccer" : "trophy-outline")}
-										size={20}
-										color={COLORS.white}
-									/>
-									<Text style={styles.modalSubmitBtnText}>
-										{editEventId !== null
-											? "Zapisz zmiany"
-											: eventType === "training"
-												? "Dodaj do terminarza"
-												: "Zapisz mecz"}
-									</Text>
-								</View>
-							)}
-						</TouchableOpacity>
-					</View>
-				</Dialog>
-			</Portal>
-
-			{/* Date Pickers */}
-			<DateTimePickerModal
-				isVisible={isMatchDatePickerVisible}
-				mode="datetime"
-				onConfirm={(date) => {
-					setMatchDatePickerVisible(false);
-					const y = date.getFullYear();
-					const m = String(date.getMonth() + 1).padStart(2, "0");
-					const d = String(date.getDate()).padStart(2, "0");
-					const h = String(date.getHours()).padStart(2, "0");
-					const min = date.getMinutes() < 15 || date.getMinutes() >= 45
-						? "00"
-						: "30";
-					setFormDate(`${y}-${m}-${d} ${h}:${min}`);
-				}}
-				onCancel={() => setMatchDatePickerVisible(false)}
-				locale="pl_PL"
-			/>
-
+			{dialogVisible ? <EventEditor
+				visible={dialogVisible}
+				editEventId={editEventId}
+				eventType={eventType}
+				onEventTypeChange={setEventType}
+				managedTeams={managedTeams}
+				coachRole={profile?.role === "coach"}
+				teamName={getTeamName}
+				locations={CLUB_LOCATIONS}
+				todayDateKey={todayDateKey}
+				formTeamId={formTeamId}
+				onFormTeamIdChange={setFormTeamId}
+				formTitle={formTitle}
+				onFormTitleChange={setFormTitle}
+				formDescription={formDescription}
+				onFormDescriptionChange={setFormDescription}
+				formCoach={formCoach}
+				onFormCoachChange={setFormCoach}
+				formTrainingDateKey={formTrainingDateKey}
+				onFormTrainingDateKeyChange={setFormTrainingDateKey}
+				formTrainingHour={formTrainingHour}
+				onFormTrainingHourChange={setFormTrainingHour}
+				formLocation={formLocation}
+				onFormLocationChange={setFormLocation}
+				formMaxCapacity={formMaxCapacity}
+				onFormMaxCapacityChange={setFormMaxCapacity}
+				formOpponent={formOpponent}
+				onFormOpponentChange={setFormOpponent}
+				formDate={formDate}
+				onFormDateChange={setFormDate}
+				formResult={formResult}
+				onFormResultChange={setFormResult}
+				formError={formError}
+				onFormErrorClear={() => setFormError("")}
+				isTrainingDateValid={isTrainingDateValid}
+				actionLoading={actionLoading}
+				onClose={closeEventDialog}
+				onSubmit={() => void handleAddOrEditEvent()}
+			/> : null}
 		</ImageBackground>
 	);
 }
@@ -2424,453 +1768,5 @@ const styles = StyleSheet.create({
 		fontSize: 11,
 		color: COLORS.white,
 		marginTop: 2,
-	},
-	dialog: {
-		backgroundColor: COLORS.white,
-		borderRadius: 18,
-		maxHeight: "85%",
-	},
-	dialogTitle: {
-		fontFamily: FONTS.bold,
-		fontSize: 17,
-		color: COLORS.textDark,
-	},
-	dialogScrollArea: {
-		paddingHorizontal: 18,
-	},
-	dialogActions: {
-		paddingHorizontal: 16,
-		paddingBottom: 10,
-	},
-	formTypeSwitchWrapper: {
-		flexDirection: "row",
-		backgroundColor: "#f1f5f9",
-		borderRadius: 10,
-		padding: 3,
-		marginBottom: 12,
-	},
-	formTypeBtn: {
-		flex: 1,
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "center",
-		paddingVertical: 9,
-		borderRadius: 8,
-	},
-	formTypeBtnActive: {
-		backgroundColor: COLORS.primary,
-	},
-	formTypeBtnText: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 13,
-		color: COLORS.textLight,
-	},
-	formTypeBtnTextActive: {
-		color: COLORS.white,
-	},
-	fieldSectionLabel: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 12.5,
-		color: COLORS.textDark,
-		marginBottom: 6,
-	},
-	quickTeamChip: {
-		flexDirection: "row",
-		alignItems: "center",
-		paddingHorizontal: 12,
-		paddingVertical: 7,
-		borderRadius: 20,
-		borderWidth: 1,
-		borderColor: "#cbd5e1",
-		backgroundColor: "#f8fafc",
-		gap: 6,
-	},
-	quickTeamChipActive: {
-		borderColor: COLORS.primary,
-		backgroundColor: COLORS.primary,
-	},
-	quickTeamChipText: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 12,
-		color: COLORS.textDark,
-	},
-	quickTeamChipTextActive: {
-		color: COLORS.white,
-	},
-	quickTimeChip: {
-		paddingHorizontal: 12,
-		paddingVertical: 7,
-		borderRadius: 20,
-		borderWidth: 1,
-		borderColor: "#cbd5e1",
-		backgroundColor: "#f1f5f9",
-	},
-	quickTimeChipActive: {
-		borderColor: COLORS.primary,
-		backgroundColor: COLORS.primary,
-	},
-	quickTimeChipText: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 12,
-		color: COLORS.textDark,
-	},
-	quickTimeChipTextActive: {
-		color: COLORS.white,
-	},
-	quickPurposeChip: {
-		paddingHorizontal: 10,
-		paddingVertical: 6,
-		borderRadius: 16,
-		borderWidth: 1,
-		borderColor: "#e2e8f0",
-		backgroundColor: "#ffffff",
-	},
-	quickPurposeChipActive: {
-		borderColor: COLORS.primary,
-		backgroundColor: "#eff6ff",
-	},
-	quickPurposeChipText: {
-		fontFamily: FONTS.medium,
-		fontSize: 11.5,
-		color: COLORS.textDark,
-	},
-	quickPurposeChipTextActive: {
-		fontFamily: FONTS.bold,
-		color: COLORS.primary,
-	},
-	quickLocationItem: {
-		flexDirection: "row",
-		alignItems: "center",
-		padding: 10,
-		borderRadius: 12,
-		borderWidth: 1,
-		borderColor: "#e2e8f0",
-		backgroundColor: "#f8fafc",
-		gap: 10,
-	},
-	quickLocationItemActive: {
-		borderColor: COLORS.primary,
-		backgroundColor: COLORS.primary,
-	},
-	quickLocationName: {
-		fontFamily: FONTS.bold,
-		fontSize: 12.5,
-		color: COLORS.textDark,
-	},
-	quickLocationNameActive: {
-		color: COLORS.white,
-	},
-	quickLocationAddress: {
-		fontFamily: FONTS.regular,
-		fontSize: 10.5,
-		color: COLORS.textLight,
-		marginTop: 1,
-	},
-	quickLocationAddressActive: {
-		color: "rgba(255,255,255,0.85)",
-	},
-	responsiveDialog: {
-		backgroundColor: COLORS.white,
-		borderRadius: 22,
-		maxHeight: "88%",
-		marginHorizontal: 16,
-		elevation: 8,
-		shadowColor: "#000",
-		shadowOffset: { width: 0, height: 6 },
-		shadowOpacity: 0.18,
-		shadowRadius: 14,
-	},
-	dialogHeaderRow: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		paddingHorizontal: 20,
-		paddingTop: 18,
-		paddingBottom: 8,
-	},
-	dialogHeaderIcon: {
-		width: 36,
-		height: 36,
-		borderRadius: 10,
-		backgroundColor: "#eff6ff",
-		justifyContent: "center",
-		alignItems: "center",
-	},
-	dialogTitleText: {
-		fontFamily: FONTS.bold,
-		fontSize: 17,
-		color: COLORS.textDark,
-	},
-	dialogCloseBtn: {
-		padding: 6,
-		borderRadius: 20,
-		backgroundColor: "#f1f5f9",
-	},
-	errorBanner: {
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 8,
-		padding: 10,
-		borderRadius: 10,
-		backgroundColor: "#fee2e2",
-		borderWidth: 1,
-		borderColor: "#fca5a5",
-	},
-	errorBannerText: {
-		fontFamily: FONTS.medium,
-		fontSize: 12,
-		color: "#b91c1c",
-		flex: 1,
-	},
-	dropdownContainer: {
-		marginBottom: 4,
-	},
-	dropdownHeader: {
-		flexDirection: "row",
-		alignItems: "center",
-		paddingHorizontal: 14,
-		paddingVertical: 12,
-		borderRadius: 12,
-		borderWidth: 1.5,
-		borderColor: "#e2e8f0",
-		backgroundColor: "#f8fafc",
-		gap: 10,
-	},
-	dropdownHeaderActive: {
-		borderColor: COLORS.primary,
-		backgroundColor: "#ffffff",
-	},
-	dropdownSelectedText: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 13.5,
-		color: COLORS.textDark,
-	},
-	dropdownBody: {
-		marginTop: 6,
-		borderRadius: 14,
-		borderWidth: 1,
-		borderColor: "#e2e8f0",
-		backgroundColor: "#ffffff",
-		padding: 6,
-		gap: 4,
-		elevation: 4,
-		shadowColor: "#000",
-		shadowOffset: { width: 0, height: 4 },
-		shadowOpacity: 0.1,
-		shadowRadius: 8,
-	},
-	dropdownOption: {
-		flexDirection: "row",
-		alignItems: "center",
-		paddingHorizontal: 12,
-		paddingVertical: 10,
-		borderRadius: 10,
-		gap: 10,
-	},
-	dropdownOptionActive: {
-		backgroundColor: "#eff6ff",
-	},
-	dropdownOptionTitle: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 13,
-		color: COLORS.textDark,
-	},
-	dropdownOptionTitleActive: {
-		color: COLORS.primary,
-		fontFamily: FONTS.bold,
-	},
-	dropdownOptionSubtitle: {
-		fontFamily: FONTS.regular,
-		fontSize: 11,
-		color: COLORS.textLight,
-		marginTop: 2,
-	},
-	trainingCalendar: {
-		marginTop: 6,
-		marginHorizontal: -4,
-		paddingVertical: 12,
-		paddingHorizontal: 4,
-		borderRadius: 14,
-		borderWidth: 1,
-		borderColor: "#dbeafe",
-		backgroundColor: "#ffffff",
-	},
-	trainingCalendarSelection: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 12,
-		color: COLORS.primary,
-		textAlign: "center",
-		marginBottom: 8,
-	},
-	trainingCalendarHeader: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		marginBottom: 8,
-	},
-	trainingCalendarArrow: {
-		width: 36,
-		height: 36,
-		borderRadius: 18,
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: "#eff6ff",
-	},
-	trainingCalendarMonth: {
-		fontFamily: FONTS.bold,
-		fontSize: 15,
-		color: COLORS.textDark,
-	},
-	trainingCalendarWeek: {
-		flexDirection: "row",
-		marginBottom: 4,
-	},
-	trainingCalendarWeekday: {
-		textAlign: "center",
-		fontFamily: FONTS.semiBold,
-		fontSize: 11,
-		color: COLORS.textLight,
-	},
-	trainingCalendarGrid: {
-		flexDirection: "row",
-		flexWrap: "wrap",
-		alignSelf: "stretch",
-	},
-	trainingCalendarDay: {
-		minHeight: 44,
-		alignItems: "center",
-		justifyContent: "center",
-		flexDirection: "row",
-		gap: 2,
-		borderRadius: 22,
-	},
-	trainingCalendarDayOutside: {
-		opacity: 0.45,
-	},
-	trainingCalendarDayToday: {
-		borderWidth: 1,
-		borderColor: COLORS.primary,
-	},
-	trainingCalendarDaySelected: {
-		backgroundColor: COLORS.success,
-		borderColor: COLORS.success,
-	},
-	trainingCalendarDayText: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 14,
-		color: COLORS.textDark,
-	},
-	trainingCalendarDayTextOutside: {
-		color: COLORS.textLight,
-	},
-	trainingCalendarDayTextToday: {
-		color: COLORS.primary,
-	},
-	trainingCalendarDayTextSelected: {
-		color: COLORS.white,
-		fontFamily: FONTS.bold,
-		fontSize: 16,
-	},
-	trainingCalendarConfirm: {
-		minHeight: 46,
-		marginTop: 10,
-		borderRadius: 12,
-		backgroundColor: COLORS.success,
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "center",
-		gap: 6,
-	},
-	trainingCalendarConfirmDisabled: {
-		opacity: 0.45,
-	},
-	trainingCalendarConfirmPressed: {
-		opacity: 0.8,
-	},
-	trainingCalendarConfirmText: {
-		fontFamily: FONTS.bold,
-		fontSize: 14,
-		color: COLORS.white,
-	},
-	modalActionRow: {
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 12,
-		paddingHorizontal: 18,
-		paddingVertical: 14,
-		borderTopWidth: 1,
-		borderTopColor: "#f1f5f9",
-		backgroundColor: "#ffffff",
-		borderBottomLeftRadius: 22,
-		borderBottomRightRadius: 22,
-	},
-	modalCancelBtn: {
-		flex: 1,
-		height: 48,
-		borderRadius: 14,
-		backgroundColor: "#f1f5f9",
-		borderWidth: 1,
-		borderColor: "#e2e8f0",
-		justifyContent: "center",
-		alignItems: "center",
-	},
-	modalCancelBtnText: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 14,
-		color: "#64748b",
-	},
-	modalSubmitBtn: {
-		flex: 2,
-		height: 48,
-		borderRadius: 14,
-		backgroundColor: COLORS.primary,
-		justifyContent: "center",
-		alignItems: "center",
-		elevation: 3,
-		shadowColor: COLORS.primary,
-		shadowOffset: { width: 0, height: 3 },
-		shadowOpacity: 0.25,
-		shadowRadius: 6,
-	},
-	modalSubmitContent: {
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 8,
-	},
-	modalSubmitBtnText: {
-		fontFamily: FONTS.bold,
-		fontSize: 14,
-		color: COLORS.white,
-		letterSpacing: -0.1,
-	},
-	selectButton: {
-		backgroundColor: "#f8fafc",
-		borderWidth: 1,
-		borderColor: "#e2e8f0",
-		borderRadius: 10,
-		padding: 12,
-		marginBottom: 10,
-	},
-	selectButtonLabel: {
-		fontFamily: FONTS.regular,
-		fontSize: 11.5,
-		color: COLORS.textLight,
-		marginBottom: 2,
-	},
-	selectButtonValue: {
-		fontFamily: FONTS.semiBold,
-		fontSize: 13.5,
-		color: COLORS.textDark,
-	},
-	input: {
-		backgroundColor: COLORS.white,
-		fontSize: 13.5,
-		fontFamily: FONTS.regular,
-	},
-	errorText: {
-		fontFamily: FONTS.medium,
-		fontSize: 12,
-		color: "#dc2626",
-		marginBottom: 8,
 	},
 });
