@@ -2,10 +2,13 @@
 
 import {
 	compareScheduleDates,
+	createTrainingDateTimePayload,
 	formatTrainingDateTime,
 	getEventDateKey,
 	parseLegacyTrainingTime,
 	parseScheduleDate,
+	parseTrainingDateForForm,
+	roundScheduleDateToHalfHour,
 } from "./schedule";
 
 describe("legacy training dates", () => {
@@ -44,6 +47,40 @@ describe("legacy training dates", () => {
 		expect(parseLegacyTrainingTime("15/12/2026 25:99")).toBeNull();
 		expect(parseLegacyTrainingTime("15.12/2026 17:00")).toBeNull();
 		expect(parseLegacyTrainingTime("Poniedziałek 17:00-18:30")).toBeNull();
+	});
+});
+
+describe("training date form", () => {
+	it("normalizes a picker selection and creates both persisted values", () => {
+		const selectedDate = parseLegacyTrainingTime(
+			"2026-12-15T17:38:00+01:00",
+		)!;
+
+		const date = roundScheduleDateToHalfHour(selectedDate);
+
+		expect(formatTrainingDateTime(date)).toBe(
+			"Wtorek, 15 grudnia 2026 17:30",
+		);
+		expect(createTrainingDateTimePayload(date)).toEqual({
+			starts_at: "2026-12-15T16:30:00.000Z",
+			time: "Wtorek, 15 grudnia 2026 17:30",
+		});
+	});
+
+	it("rejects an invalid date payload", () => {
+		expect(createTrainingDateTimePayload(new Date("invalid"))).toBeNull();
+		expect(createTrainingDateTimePayload(null)).toBeNull();
+	});
+
+	it("uses the selected schedule day for a date-less legacy record", () => {
+		const date = parseTrainingDateForForm(
+			{ starts_at: null, time: "Poniedziałek 17:00" },
+			"2026-12-14",
+		);
+
+		expect(formatTrainingDateTime(date!)).toBe(
+			"Poniedziałek, 14 grudnia 2026 17:00",
+		);
 	});
 });
 
