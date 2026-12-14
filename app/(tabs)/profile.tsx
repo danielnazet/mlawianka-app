@@ -16,6 +16,7 @@ import { PaymentSummaryCard } from "../../components/payments/PaymentSummaryCard
 import { ProfileAccountCard } from "../../components/profile/ProfileAccountCard";
 import { ProfileHero } from "../../components/profile/ProfileHero";
 import { ProfileRoleCards } from "../../components/profile/ProfileRoleCards";
+import { ProfileSettingsLink } from "../../components/profile/ProfileSettingsLink";
 import {
 	BecomeSponsorLink,
 	SponsorProfileLinks,
@@ -23,6 +24,7 @@ import {
 import { profileStyles } from "../../components/profile/ProfileStyles";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
+import { useLogout } from "../../hooks/useLogout";
 import { useProfileDetails } from "../../hooks/useProfileDetails";
 
 function GuestRedirectLoader() {
@@ -44,6 +46,8 @@ function GuestRedirectLoader() {
 export default function ProfileScreen() {
 	const { user, profile, refreshProfile } = useAuth();
 	const details = useProfileDetails({ profile, refreshProfile });
+	const { handleLogout, logoutLoading } = useLogout();
+	const isParent = profile?.role === "parent";
 
 	useEffect(() => {
 		if (!user) {
@@ -79,49 +83,63 @@ export default function ProfileScreen() {
 				}
 			>
 				<ProfileHero profile={profile} userEmail={user.email} />
-				<ProfileAccountCard profile={profile} userEmail={user.email} />
-				<ProfileRoleCards
-					profile={profile}
-					teamName={details.teamName}
-					coachTeam={details.coachTeam}
-				/>
+				{details.loadError && (
+					<View style={profileStyles.loadErrorBanner}>
+						<Text style={profileStyles.loadErrorText}>{details.loadError}</Text>
+						<Button
+							compact
+							mode="text"
+							onPress={details.handleRefresh}
+							loading={details.refreshing}
+							accessibilityLabel="Spróbuj ponownie pobrać profil"
+						>
+							Ponów
+						</Button>
+					</View>
+				)}
 
-				{profile?.role === "parent" && (
+				{isParent ? (
 					<>
 						<ParentChildrenCard
-							profile={profile}
 							childProfiles={details.childrenList}
 							onAddChild={() => details.setAddChildModalVisible(true)}
 						/>
 						<PaymentSummaryCard />
+						<ProfileSettingsLink />
+					</>
+				) : (
+					<>
+						<ProfileAccountCard profile={profile} userEmail={user.email} />
+						<ProfileRoleCards
+							profile={profile}
+							teamName={details.teamName}
+							coachTeam={details.coachTeam}
+						/>
+						{profile?.role === "admin" && <AdminProfilePanel />}
+						<ProfileSettingsLink compact />
+						<SponsorProfileLinks />
+						<Button
+							mode="outlined"
+							icon="logout"
+							onPress={handleLogout}
+							loading={logoutLoading}
+							disabled={logoutLoading}
+							textColor={COLORS.error}
+							contentStyle={profileStyles.logoutButtonContent}
+							style={profileStyles.logoutButton}
+							labelStyle={profileStyles.logoutButtonLabel}
+						>
+							Wyloguj się
+						</Button>
+						<BecomeSponsorLink />
 					</>
 				)}
-
-				{profile?.role === "admin" && <AdminProfilePanel />}
-
-				<SponsorProfileLinks />
-
-				<Button
-					mode="outlined"
-					icon="logout"
-					onPress={details.handleLogout}
-					loading={details.logoutLoading}
-					disabled={details.logoutLoading}
-					textColor={COLORS.error}
-					contentStyle={profileStyles.logoutButtonContent}
-					style={profileStyles.logoutButton}
-					labelStyle={profileStyles.logoutButtonLabel}
-				>
-					Wyloguj się
-				</Button>
-
-				<BecomeSponsorLink />
 
 				<Text style={profileStyles.versionText}>GKS Strzegowo</Text>
 			</ScrollView>
 
 			<AddChildDialog
-				visible={details.addChildModalVisible}
+				visible={isParent && details.addChildModalVisible}
 				firstName={details.newChildFirstName}
 				lastName={details.newChildLastName}
 				birthYear={details.newChildBirthYear}

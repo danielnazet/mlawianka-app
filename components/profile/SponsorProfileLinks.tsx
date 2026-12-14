@@ -18,6 +18,8 @@ export function SponsorProfileLinks() {
 	return (
 		<>
 			<TouchableOpacity
+				accessibilityRole="button"
+				accessibilityLabel="Otwórz sponsorów i partnerów klubu"
 				activeOpacity={0.8}
 				onPress={() => setModalVisible(true)}
 				style={profileStyles.sponsorMenuRow}
@@ -55,6 +57,8 @@ export function SponsorProfileLinks() {
 export function BecomeSponsorLink() {
 	return (
 		<TouchableOpacity
+			accessibilityRole="button"
+			accessibilityLabel="Kontakt w sprawie sponsoringu klubu"
 			activeOpacity={0.7}
 			onPress={handleContactClubSponsor}
 			style={profileStyles.becomeSponsorLink}
