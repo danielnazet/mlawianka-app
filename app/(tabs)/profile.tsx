@@ -12,6 +12,7 @@ import { router } from "expo-router";
 import { AddChildDialog } from "../../components/profile/AddChildDialog";
 import { AdminProfilePanel } from "../../components/profile/AdminProfilePanel";
 import { ParentChildrenCard } from "../../components/profile/ParentChildrenCard";
+import { PaymentSummaryCard } from "../../components/payments/PaymentSummaryCard";
 import { ProfileAccountCard } from "../../components/profile/ProfileAccountCard";
 import { ProfileHero } from "../../components/profile/ProfileHero";
 import { ProfileRoleCards } from "../../components/profile/ProfileRoleCards";
@@ -86,11 +87,14 @@ export default function ProfileScreen() {
 				/>
 
 				{profile?.role === "parent" && (
-					<ParentChildrenCard
-						profile={profile}
-						childProfiles={details.childrenList}
-						onAddChild={() => details.setAddChildModalVisible(true)}
-					/>
+					<>
+						<ParentChildrenCard
+							profile={profile}
+							childProfiles={details.childrenList}
+							onAddChild={() => details.setAddChildModalVisible(true)}
+						/>
+						<PaymentSummaryCard />
+					</>
 				)}
 
 				{profile?.role === "admin" && <AdminProfilePanel />}
