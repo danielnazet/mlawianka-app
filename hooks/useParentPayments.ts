@@ -1,0 +1,49 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { getCurrentPeriodMonth } from "../lib/payments";
+import { supabase } from "../lib/supabase";
+import { ParentPaymentSummary } from "../types/payment";
+
+export function useParentPayments(enabled: boolean) {
+	const periodMonth = getCurrentPeriodMonth();
+	const [payments, setPayments] = useState<ParentPaymentSummary[]>([]);
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	const loadPayments = useCallback(async () => {
+		if (!enabled) {
+			return;
+		}
+
+		setLoading(true);
+		setError(null);
+		try {
+			const { data, error: queryError } = await supabase
+				.from("player_monthly_fees")
+				.select(
+					"*, player:profiles!player_monthly_fees_player_id_fkey(id, first_name, last_name)",
+				)
+				.eq("period_month", periodMonth);
+
+			if (queryError) {
+				throw queryError;
+			}
+			setPayments((data ?? []) as ParentPaymentSummary[]);
+		} catch (loadError) {
+			console.error("Error loading parent payments:", loadError);
+			setError("Nie udało się pobrać składek.");
+		} finally {
+			setLoading(false);
+		}
+	}, [enabled, periodMonth]);
+
+	useEffect(() => {
+		const loadTimer = setTimeout(() => {
+			void loadPayments();
+		}, 0);
+
+		return () => clearTimeout(loadTimer);
+	}, [loadPayments]);
+
+	return { periodMonth, payments, loading, error, refresh: loadPayments };
+}

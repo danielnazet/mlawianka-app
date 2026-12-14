@@ -9,6 +9,13 @@ import { profileStyles } from "./ProfileStyles";
 
 const adminTiles = [
 	{
+		path: "/admin/manage_payments",
+		icon: "wallet-outline",
+		title: "Płatności",
+		description: "Składki, wpłaty i zaległości za miesiąc",
+		iconColor: COLORS.success,
+	},
+	{
 		path: "/admin/manage_coaches",
 		icon: "account-tie",
 		title: "Trenerzy",
