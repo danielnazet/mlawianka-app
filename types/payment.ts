@@ -8,6 +8,19 @@ export interface MembershipFeeSettings {
 	updated_at: string;
 }
 
+export interface PaymentTeam {
+	id: number;
+	name: string;
+}
+
+export interface PaymentPlayer {
+	id: string;
+	first_name: string;
+	last_name: string;
+	team_id: number | null;
+	team: PaymentTeam | null;
+}
+
 export interface PlayerMonthlyFee {
 	id: number;
 	player_id: string;
@@ -20,19 +33,18 @@ export interface PlayerMonthlyFee {
 	recorded_by: string | null;
 	created_at: string;
 	updated_at: string;
-	player?: {
-		id?: string;
-		first_name: string;
-		last_name: string;
-		team_id?: number | null;
-		teams?: { name: string } | { name: string }[] | null;
-	} | null;
+	player: PaymentPlayer | null;
 }
 
-export interface ParentPaymentSummary extends PlayerMonthlyFee {
-	player: {
-		id: string;
-		first_name: string;
-		last_name: string;
-	};
-}
+export type PlayerMonthlyFeeRelation = Omit<PlayerMonthlyFee, "player"> & {
+	player:
+		| (Omit<PaymentPlayer, "team"> & {
+				team: PaymentTeam | PaymentTeam[] | null;
+		  })
+		| (Omit<PaymentPlayer, "team"> & {
+				team: PaymentTeam | PaymentTeam[] | null;
+		  })[]
+		| null;
+};
+
+export type ParentPaymentSummary = PlayerMonthlyFee;

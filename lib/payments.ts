@@ -1,4 +1,33 @@
-import { PaymentStatus, PlayerMonthlyFee } from "../types/payment";
+import {
+	PaymentStatus,
+	PlayerMonthlyFee,
+	PlayerMonthlyFeeRelation,
+} from "../types/payment";
+
+export const paymentFeeSelect =
+	"*, player:profiles!player_monthly_fees_player_id_fkey(id, first_name, last_name, team_id, team:teams!profiles_team_id_fkey(id, name))";
+
+function unwrapRelation<T>(relation: T | T[] | null | undefined): T | null {
+	if (Array.isArray(relation)) {
+		return relation[0] ?? null;
+	}
+	return relation ?? null;
+}
+
+export function mapPaymentFeeRelation(
+	row: PlayerMonthlyFeeRelation,
+): PlayerMonthlyFee {
+	const player = unwrapRelation(row.player);
+	return {
+		...row,
+		player: player
+			? {
+					...player,
+					team: unwrapRelation(player.team),
+				}
+			: null,
+	};
+}
 
 export function formatCurrency(cents: number): string {
 	return new Intl.NumberFormat("pl-PL", {

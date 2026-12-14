@@ -60,7 +60,9 @@ export function PaymentSummaryCard() {
 							>
 								<View style={styles.rowTop}>
 									<Text style={styles.playerName}>
-										{fee.player.first_name} {fee.player.last_name}
+										{fee.player
+											? `${fee.player.first_name} ${fee.player.last_name}`
+											: "Nieznany zawodnik"}
 									</Text>
 									<Text style={[styles.badge, { color: statusColors[status] }]}>
 										{getPaymentStatusLabel(status)}

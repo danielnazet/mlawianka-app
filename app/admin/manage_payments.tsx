@@ -53,11 +53,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 function getTeamName(fee: PlayerMonthlyFee): string {
-	const teams = fee.player?.teams;
-	if (!teams) {
-		return "Bez grupy";
-	}
-	return Array.isArray(teams) ? teams[0]?.name ?? "Bez grupy" : teams.name;
+	return fee.player?.team?.name ?? "Bez grupy";
 }
 
 export default function ManagePaymentsScreen() {
@@ -157,7 +153,9 @@ export default function ManagePaymentsScreen() {
 				/>
 				<View style={styles.headerText}>
 					<Title style={styles.headerTitle}>Płatności</Title>
-					<Text style={styles.headerSubtitle}>Ręczny rejestr składek</Text>
+					<Text style={styles.headerSubtitle}>
+						Ustaw kwotę, utwórz miesiąc i potwierdzaj wpłaty
+					</Text>
 				</View>
 			</LinearGradient>
 
@@ -236,7 +234,7 @@ export default function ManagePaymentsScreen() {
 					<View style={styles.summaryRow}>
 						<View style={styles.summaryCard}>
 							<Text style={styles.summaryValue}>{formatCurrency(totals.paid)}</Text>
-							<Text style={styles.summaryLabel}>Wpłaty</Text>
+							<Text style={styles.summaryLabel}>Przychody</Text>
 						</View>
 						<View style={styles.summaryCard}>
 							<Text style={styles.summaryValue}>{formatCurrency(totals.expected)}</Text>
@@ -269,7 +267,9 @@ export default function ManagePaymentsScreen() {
 									color={COLORS.textLight}
 								/>
 								<Text style={styles.emptyText}>
-									Brak należności dla wybranego filtra.
+									{fees.length === 0
+										? "Brak należności w tym miesiącu. Utwórz miesiąc po aktywowaniu składki."
+										: "Brak należności dla wybranego filtra."}
 								</Text>
 							</Card.Content>
 						</Card>

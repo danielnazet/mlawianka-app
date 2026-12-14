@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { getCurrentPeriodMonth } from "../lib/payments";
+import {
+	getCurrentPeriodMonth,
+	mapPaymentFeeRelation,
+	paymentFeeSelect,
+} from "../lib/payments";
 import { supabase } from "../lib/supabase";
-import { ParentPaymentSummary } from "../types/payment";
+import {
+	ParentPaymentSummary,
+	PlayerMonthlyFeeRelation,
+} from "../types/payment";
 
 export function useParentPayments(enabled: boolean) {
 	const periodMonth = getCurrentPeriodMonth();
@@ -20,15 +27,17 @@ export function useParentPayments(enabled: boolean) {
 		try {
 			const { data, error: queryError } = await supabase
 				.from("player_monthly_fees")
-				.select(
-					"*, player:profiles!player_monthly_fees_player_id_fkey(id, first_name, last_name)",
-				)
+				.select(paymentFeeSelect)
 				.eq("period_month", periodMonth);
 
 			if (queryError) {
 				throw queryError;
 			}
-			setPayments((data ?? []) as ParentPaymentSummary[]);
+			setPayments(
+				((data ?? []) as PlayerMonthlyFeeRelation[]).map(
+					mapPaymentFeeRelation,
+				),
+			);
 		} catch (loadError) {
 			console.error("Error loading parent payments:", loadError);
 			setError("Nie udało się pobrać składek.");
