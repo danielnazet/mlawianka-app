@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert } from "react-native";
-import { router } from "expo-router";
 
 import { findTeamIdByBirthYear, parseBirthYear } from "../constants/teams";
+import {
+	mapProfileChildRelation,
+	profileChildSelect,
+} from "../lib/profile";
 import { supabase } from "../lib/supabase";
-import { Profile, ProfileChild, ProfileTeam } from "../types/profile";
+import {
+	Profile,
+	ProfileChild,
+	ProfileChildRelation,
+	ProfileTeam,
+} from "../types/profile";
 
 type UseProfileDetailsOptions = {
 	profile: Profile | null;
@@ -40,7 +48,7 @@ export function useProfileDetails({
 	const [addChildLoading, setAddChildLoading] = useState(false);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
-	const [logoutLoading, setLogoutLoading] = useState(false);
+	const [loadError, setLoadError] = useState<string | null>(null);
 
 	const validNewChildBirthYear = useMemo(
 		() => parseBirthYear(newChildBirthYear, 3, 18),
@@ -62,15 +70,13 @@ export function useProfileDetails({
 				if (showLoader) {
 					setLoading(false);
 				}
+				setLoadError(null);
 				return;
 			}
 
 			if (showLoader) {
 				setLoading(true);
 			}
-
-			setTeamName("Brak przypisania");
-			setCoachTeam(null);
 
 			try {
 				if (profile.role === "player" && profile.team_id) {
@@ -105,9 +111,14 @@ export function useProfileDetails({
 				}
 
 				if (profile.role === "parent") {
-					const { data: teamsData } = await supabase
+					const { data: teamsData, error: teamsError } = await supabase
 						.from("registration_teams")
 						.select("id, name");
+
+					if (teamsError) {
+						throw teamsError;
+					}
+
 					const registrationTeams = (teamsData ?? []) as ProfileTeam[];
 					setTeamsList(registrationTeams);
 
@@ -116,21 +127,34 @@ export function useProfileDetails({
 						.select("child_id")
 						.eq("parent_id", profile.id);
 
-					if (!relErr && rels && rels.length > 0) {
+					if (relErr) {
+						throw relErr;
+					}
+
+					if (rels && rels.length > 0) {
 						const childIds = rels.map((relation) => relation.child_id);
-						const { data: kids } = await supabase
+						const { data: kids, error: kidsError } = await supabase
 							.from("profiles")
-							.select("id, first_name, last_name, team_id, teams(name)")
+							.select(profileChildSelect)
 							.in("id", childIds);
 
-						setChildrenList((kids ?? []) as ProfileChild[]);
+						if (kidsError) {
+							throw kidsError;
+						}
+
+						setChildrenList(
+							((kids ?? []) as ProfileChildRelation[]).map(
+								mapProfileChildRelation,
+							),
+						);
 					} else if (profile.child_first_name) {
 						setChildrenList([
 							{
 								id: "single_child",
 								first_name: profile.child_first_name,
 								last_name: profile.child_last_name || "",
-								teams: profile.team_id
+								age: profile.child_age,
+								team: profile.team_id
 									? {
 											name:
 												registrationTeams.find(
@@ -144,8 +168,11 @@ export function useProfileDetails({
 						setChildrenList([]);
 					}
 				}
+
+				setLoadError(null);
 			} catch (error) {
 				console.error("Error loading profile details:", error);
+				setLoadError("Nie udało się wczytać wszystkich danych profilu.");
 			} finally {
 				if (showLoader) {
 					setLoading(false);
@@ -171,6 +198,7 @@ export function useProfileDetails({
 			await loadProfileDetails(false);
 		} catch (error) {
 			console.error("Profile refresh error:", error);
+			setLoadError("Nie udało się odświeżyć profilu.");
 		} finally {
 			setRefreshing(false);
 		}
@@ -225,32 +253,13 @@ export function useProfileDetails({
 		}
 	};
 
-	const handleLogout = async () => {
-		setLogoutLoading(true);
-
-		try {
-			const { error } = await supabase.auth.signOut();
-
-			if (error && error.message !== "Auth session missing!") {
-				throw error;
-			}
-
-			router.replace("/news");
-		} catch (error) {
-			console.error("Logout error:", error);
-			Alert.alert("Nie udało się wylogować", "Spróbuj ponownie za chwilę.");
-		} finally {
-			setLogoutLoading(false);
-		}
-	};
-
 	return {
 		teamName,
 		coachTeam,
 		childrenList,
 		loading,
 		refreshing,
-		logoutLoading,
+		loadError,
 		addChildModalVisible,
 		newChildFirstName,
 		newChildLastName,
@@ -263,6 +272,5 @@ export function useProfileDetails({
 		setNewChildBirthYear,
 		handleRefresh,
 		handleAddChild,
-		handleLogout,
 	};
 }

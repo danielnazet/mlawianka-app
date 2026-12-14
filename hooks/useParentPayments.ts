@@ -11,8 +11,10 @@ import {
 	PlayerMonthlyFeeRelation,
 } from "../types/payment";
 
-export function useParentPayments(enabled: boolean) {
-	const periodMonth = getCurrentPeriodMonth();
+export function useParentPayments(
+	enabled: boolean,
+	periodMonth: string | null = getCurrentPeriodMonth(),
+) {
 	const [payments, setPayments] = useState<ParentPaymentSummary[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -25,10 +27,18 @@ export function useParentPayments(enabled: boolean) {
 		setLoading(true);
 		setError(null);
 		try {
-			const { data, error: queryError } = await supabase
+			let query = supabase
 				.from("player_monthly_fees")
-				.select(paymentFeeSelect)
-				.eq("period_month", periodMonth);
+				.select(paymentFeeSelect);
+
+			if (periodMonth) {
+				query = query.eq("period_month", periodMonth);
+			}
+
+			const { data, error: queryError } = await query.order(
+				"period_month",
+				{ ascending: false },
+			);
 
 			if (queryError) {
 				throw queryError;

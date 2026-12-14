@@ -63,6 +63,54 @@ export function getPaymentStatusLabel(status: PaymentStatus): string {
 	}[status];
 }
 
+export function getPaymentSummary(payments: PlayerMonthlyFee[]) {
+	const totalExpectedCents = payments.reduce(
+		(sum, payment) => sum + payment.expected_cents,
+		0,
+	);
+	const totalPaidCents = payments.reduce(
+		(sum, payment) => sum + payment.paid_cents,
+		0,
+	);
+	const paidCount = payments.filter(
+		(payment) => getPaymentStatus(payment) === "paid",
+	).length;
+
+	return {
+		childrenCount: payments.length,
+		paidCount,
+		dueCount: payments.length - paidCount,
+		totalExpectedCents,
+		totalPaidCents,
+		outstandingCents: Math.max(0, totalExpectedCents - totalPaidCents),
+	};
+}
+
+export function groupPaymentsByPeriod(
+	payments: PlayerMonthlyFee[],
+): { periodMonth: string; payments: PlayerMonthlyFee[] }[] {
+	const grouped = new Map<string, PlayerMonthlyFee[]>();
+
+	for (const payment of payments) {
+		const periodPayments = grouped.get(payment.period_month) ?? [];
+		periodPayments.push(payment);
+		grouped.set(payment.period_month, periodPayments);
+	}
+
+	return Array.from(grouped, ([periodMonth, periodPayments]) => ({
+		periodMonth,
+		payments: periodPayments.sort(
+			(first, second) =>
+				`${first.player?.first_name ?? ""} ${first.player?.last_name ?? ""}`.localeCompare(
+					`${second.player?.first_name ?? ""} ${second.player?.last_name ?? ""}`,
+					"pl",
+				),
+		),
+	})).sort((first, second) =>
+		second.periodMonth.localeCompare(first.periodMonth),
+	);
+}
+
 export function getCurrentPeriodMonth(now = new Date()): string {
 	const month = String(now.getMonth() + 1).padStart(2, "0");
 	return `${now.getFullYear()}-${month}-01`;

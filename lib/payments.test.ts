@@ -3,7 +3,9 @@
 import {
 	formatCurrency,
 	formatPeriodMonth,
+	getPaymentSummary,
 	getPaymentStatus,
+	groupPaymentsByPeriod,
 	mapPaymentFeeRelation,
 	parseAmountToCents,
 	paymentFeeSelect,
@@ -34,6 +36,73 @@ describe("membership fee helpers", () => {
 	it("shifts month periods across years", () => {
 		expect(shiftPeriodMonth("2026-12-01", 1)).toBe("2027-01-01");
 		expect(shiftPeriodMonth("2026-01-01", -1)).toBe("2025-12-01");
+	});
+
+	it("summarizes paid and outstanding amounts", () => {
+		const summary = getPaymentSummary([
+			{
+				id: 1,
+				player_id: "player-1",
+				period_month: "2026-12-01",
+				expected_cents: 10000,
+				paid_cents: 10000,
+				due_date: "2026-12-10",
+				paid_at: null,
+				note: null,
+				recorded_by: null,
+				created_at: "2026-12-01T00:00:00Z",
+				updated_at: "2026-12-01T00:00:00Z",
+				player: null,
+			},
+			{
+				id: 2,
+				player_id: "player-2",
+				period_month: "2026-12-01",
+				expected_cents: 10000,
+				paid_cents: 2500,
+				due_date: "2026-12-10",
+				paid_at: null,
+				note: null,
+				recorded_by: null,
+				created_at: "2026-12-01T00:00:00Z",
+				updated_at: "2026-12-01T00:00:00Z",
+				player: null,
+			},
+		]);
+
+		expect(summary).toEqual({
+			childrenCount: 2,
+			paidCount: 1,
+			dueCount: 1,
+			totalExpectedCents: 20000,
+			totalPaidCents: 12500,
+			outstandingCents: 7500,
+		});
+	});
+
+	it("groups payment history from newest to oldest month", () => {
+		const basePayment = {
+			player_id: "player-1",
+			expected_cents: 10000,
+			paid_cents: 0,
+			due_date: "2026-12-10",
+			paid_at: null,
+			note: null,
+			recorded_by: null,
+			created_at: "2026-12-01T00:00:00Z",
+			updated_at: "2026-12-01T00:00:00Z",
+			player: null,
+		};
+
+		const grouped = groupPaymentsByPeriod([
+			{ ...basePayment, id: 1, period_month: "2026-11-01" },
+			{ ...basePayment, id: 2, period_month: "2026-12-01" },
+		]);
+
+		expect(grouped.map(({ periodMonth }) => periodMonth)).toEqual([
+			"2026-12-01",
+			"2026-11-01",
+		]);
 	});
 
 	it("selects the player's team through its named foreign key", () => {
