@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { getCurrentPeriodMonth, parseAmountToCents } from "../lib/payments";
+import {
+	getCurrentPeriodMonth,
+	mapPaymentFeeRelation,
+	parseAmountToCents,
+	paymentFeeSelect,
+} from "../lib/payments";
 import { supabase } from "../lib/supabase";
 import {
 	MembershipFeeSettings,
 	PlayerMonthlyFee,
+	PlayerMonthlyFeeRelation,
 } from "../types/payment";
-
-const feeSelect =
-	"*, player:profiles!player_monthly_fees_player_id_fkey(id, first_name, last_name, team_id, teams(name))";
 
 export function useAdminPayments(enabled: boolean) {
 	const [periodMonth, setPeriodMonth] = useState(getCurrentPeriodMonth());
@@ -32,7 +35,7 @@ export function useAdminPayments(enabled: boolean) {
 					.maybeSingle(),
 				supabase
 					.from("player_monthly_fees")
-					.select(feeSelect)
+					.select(paymentFeeSelect)
 					.eq("period_month", periodMonth)
 					.order("player_id", { ascending: true }),
 			]);
@@ -45,7 +48,9 @@ export function useAdminPayments(enabled: boolean) {
 		}
 
 		setSettings((settingsData as MembershipFeeSettings | null) ?? null);
-		setFees((feeData ?? []) as PlayerMonthlyFee[]);
+		setFees(
+			((feeData ?? []) as PlayerMonthlyFeeRelation[]).map(mapPaymentFeeRelation),
+		);
 		setLoadError(null);
 	}, [enabled, periodMonth]);
 
