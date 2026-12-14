@@ -13,3 +13,16 @@ export interface Profile {
 	created_at?: string;
 	avatar_url?: string | null;
 }
+
+export interface ProfileTeam {
+	id: number;
+	name: string;
+}
+
+export interface ProfileChild {
+	id: string;
+	first_name: string;
+	last_name: string;
+	team_id?: number | null;
+	teams?: { name: string } | { name: string }[] | null;
+}
