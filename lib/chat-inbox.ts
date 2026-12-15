@@ -1,18 +1,6 @@
-export type ChatRole = "admin" | "coach" | "parent" | "player" | "fan" | "staff";
+import type { InboxItem } from "../types/chat";
 
-export type ChatInboxItem = {
-	contact_id: string | null;
-	conversation_id: string | null;
-	kind: "direct" | "staff";
-	first_name: string | null;
-	last_name: string | null;
-	role: ChatRole;
-	team_name: string | null;
-	avatar_url: string | null;
-	last_message: string | null;
-	last_message_at: string | null;
-	unread_count: number;
-};
+export type ChatInboxItem = InboxItem;
 
 export function getChatInboxName(item: ChatInboxItem) {
 	return `${item.first_name ?? ""} ${item.last_name ?? ""}`.trim() || "Czat";
