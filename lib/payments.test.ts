@@ -3,6 +3,7 @@
 import {
 	formatCurrency,
 	formatPeriodMonth,
+	getPeriodPaymentSummary,
 	getPaymentSummary,
 	getPaymentStatus,
 	groupPaymentsByPeriod,
@@ -77,6 +78,38 @@ describe("membership fee helpers", () => {
 			totalExpectedCents: 20000,
 			totalPaidCents: 12500,
 			outstandingCents: 7500,
+		});
+	});
+
+	it("summarizes only fees from the requested month", () => {
+		const summary = getPeriodPaymentSummary(
+			[
+				{
+					period_month: "2026-12-01",
+					expected_cents: 10000,
+					paid_cents: 4000,
+				},
+				{
+					period_month: "2026-12-01",
+					expected_cents: 10000,
+					paid_cents: 10000,
+				},
+				{
+					period_month: "2026-11-01",
+					expected_cents: 10000,
+					paid_cents: 500,
+				},
+			],
+			"2026-12-01",
+		);
+
+		expect(summary).toEqual({
+			childrenCount: 2,
+			paidCount: 1,
+			dueCount: 1,
+			totalExpectedCents: 20000,
+			totalPaidCents: 14000,
+			outstandingCents: 6000,
 		});
 	});
 

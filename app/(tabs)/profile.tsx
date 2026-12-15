@@ -24,6 +24,7 @@ import {
 import { profileStyles } from "../../components/profile/ProfileStyles";
 import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
+import { useAdminDashboard } from "../../hooks/useAdminDashboard";
 import { useLogout } from "../../hooks/useLogout";
 import { useProfileDetails } from "../../hooks/useProfileDetails";
 
@@ -48,6 +49,10 @@ export default function ProfileScreen() {
 	const details = useProfileDetails({ profile, refreshProfile });
 	const { handleLogout, logoutLoading } = useLogout();
 	const isParent = profile?.role === "parent";
+	const dashboard = useAdminDashboard(profile?.role === "admin");
+	const handleRefresh = async () => {
+		await Promise.all([details.handleRefresh(), dashboard.refresh()]);
+	};
 
 	useEffect(() => {
 		if (!user) {
@@ -75,8 +80,8 @@ export default function ProfileScreen() {
 				contentContainerStyle={profileStyles.scrollContent}
 				refreshControl={
 					<RefreshControl
-						refreshing={details.refreshing}
-						onRefresh={details.handleRefresh}
+						refreshing={details.refreshing || dashboard.refreshing}
+						onRefresh={() => void handleRefresh()}
 						colors={[COLORS.primary]}
 						tintColor={COLORS.primary}
 					/>
@@ -115,7 +120,9 @@ export default function ProfileScreen() {
 							teamName={details.teamName}
 							coachTeam={details.coachTeam}
 						/>
-						{profile?.role === "admin" && <AdminProfilePanel />}
+						{profile?.role === "admin" && (
+							<AdminProfilePanel dashboard={dashboard} />
+						)}
 						<ProfileSettingsLink compact />
 						<SponsorProfileLinks />
 						<Button
