@@ -63,7 +63,11 @@ export function getPaymentStatusLabel(status: PaymentStatus): string {
 	}[status];
 }
 
-export function getPaymentSummary(payments: PlayerMonthlyFee[]) {
+export function getPaymentSummary<
+	T extends Pick<PlayerMonthlyFee, "expected_cents" | "paid_cents">,
+>(
+	payments: T[],
+) {
 	const totalExpectedCents = payments.reduce(
 		(sum, payment) => sum + payment.expected_cents,
 		0,
@@ -84,6 +88,20 @@ export function getPaymentSummary(payments: PlayerMonthlyFee[]) {
 		totalPaidCents,
 		outstandingCents: Math.max(0, totalExpectedCents - totalPaidCents),
 	};
+}
+
+export function getPeriodPaymentSummary<
+	T extends Pick<
+		PlayerMonthlyFee,
+		"period_month" | "expected_cents" | "paid_cents"
+	>,
+>(
+	payments: T[],
+	periodMonth: string,
+) {
+	return getPaymentSummary(
+		payments.filter((payment) => payment.period_month === periodMonth),
+	);
 }
 
 export function groupPaymentsByPeriod(
