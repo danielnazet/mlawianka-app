@@ -1,36 +1,59 @@
-# Uruchomienie czatu GKS Strzegowo
+# Czat akademii
 
-## Kolejność wdrożenia
-1. **Wdrożenie bazy danych**: Migracja `20260814000700_chat_schema_rls_and_realtime.sql` została pomyślnie automatycznie zepchnięta do Twojej bazy danych Supabase za pomocą polecenia `npx supabase db push`.
-2. **Aktualizacja kodu aplikacji**: Ekran czatu w `app/(tabs)/chat.tsx` został zaktualizowany o nowy interfejs i integrację z nowym bezpiecznym API.
-3. **Uruchomienie aplikacji ponownie**: Uruchom polecenie `npx expo start -c` (z flagą `-c` aby wyczyścić cache Metra).
+## Wdrożenie
 
-## Wymagane dane w bazie
-* `profiles.id` musi być UUID użytkownika z Supabase Auth.
-* `profiles.role` przyjmuje: `admin`, `coach`, `parent`, `player`.
-* `profiles.team_id` wskazuje `teams.id` dla zawodnika i rodzica.
-* `teams.coach_id` wskazuje profil trenera (`profiles.id`).
+Migracje są niedestrukcyjne i nie usuwają istniejących rozmów ani wiadomości.
+Po wdrożeniu aplikacji uruchom:
 
-Obecny model rodzica zakłada jedną drużynę w `profiles.team_id`. To pasuje do aktualnego formularza rejestracji, który wyznacza drużynę na podstawie wieku dziecka. Gdy jeden rodzic ma mieć kilkoro dzieci w różnych drużynach, trzeba przenieść powiązania do `parent_children` i rozszerzyć funkcję `can_chat_with`.
+```bash
+npx supabase db push --remote
+```
 
-## Reguły dostępu (RLS)
-* **Administrator**: wspólny czat sztabu + czaty 1:1 ze wszystkimi rodzicami i zawodnikami.
-* **Trener**: wspólny czat sztabu + czaty 1:1 tylko z rodzicami/zawodnikami jego drużyn.
-* **Rodzic / zawodnik**: czaty 1:1 z administratorami i trenerem przypisanym do `team_id`.
+Następnie uruchom aplikację ponownie. Nie używaj nowej migracji do archiwizacji
+wiadomości ani do konfiguracji eksportu płatności; te obszary są niezależne.
 
-Nowy trener trafia do czatu sztabu automatycznie po ustawieniu `profiles.role = 'coach'`. Nie trzeba dopisywać go do `chat_members`.
+## Model danych
 
-## Test przed wdrożeniem
-Utwórz konta testowe: administrator, dwóch trenerów, rodzic i zawodnik. Przypisz trenerów do różnych drużyn i sprawdź:
-1. Trener A nie widzi rodziców i zawodników drużyny trenera B.
-2. Obaj trenerzy widzą wspólny czat sztabu.
-3. Rodzic widzi administratorów oraz trenera swojej drużyny.
-4. Rodzic nie potrafi otworzyć rozmowy z obcym trenerem nawet po ręcznej zmianie identyfikatora w żądaniu (RLS to zablokuje).
-5. Po wysłaniu wiadomości pojawia się ona na drugim telefonie bez odświeżania (dzięki Postgres Realtime Changes).
+- `chat_conversations` przechowuje rozmowy bezpośrednie i wspólny czat sztabu.
+- `chat_members` łączy konto z rozmową i przechowuje `last_read_at`.
+- `chat_messages` pozostaje chronologiczne i jest chronione przez RLS.
+- `list_chat_inbox` zwraca wyłącznie dozwolone kontakty oraz podgląd, czas,
+  identyfikator rozmowy i serwerowy `unread_count`.
+- `mark_chat_read(conversation_id)` waliduje dostęp i aktualizuje wyłącznie
+  rekord odczytu bieżącego użytkownika.
 
-## Co warto dodać później
-* Tabela `chat_reads` i licznik nieprzeczytanych wiadomości.
-* Powiadomienia push przez Expo Notifications + Supabase Edge Function.
-* Zgłaszanie i moderacja wiadomości.
-* Archiwizacja rozmów zamiast kasowania.
-* Obsługa załączników w prywatnym buckecie Supabase Storage.
+Istniejąca historia jest przy migracji traktowana jako przeczytana, aby nie
+tworzyć zaległego, nieaktualnego licznika. Nowe wiadomości są liczone względem
+`chat_members.last_read_at`. Wiadomość nadawcy jest automatycznie oznaczana jako
+przeczytana przez trigger.
+
+## Macierz rozmów
+
+| Profil | Dozwoleni odbiorcy |
+| --- | --- |
+| Administrator | Wszystkie dozwolone profile kont i czat sztabu; profile dzieci wykluczone |
+| Trener | Rodzice dzieci w swoich drużynach, samodzielni zawodnicy swoich drużyn, administratorzy i czat sztabu |
+| Rodzic | Administratorzy oraz trenerzy drużyn przypisanych dzieci przez `parent_children` |
+| Zawodnik z własnym kontem | Administratorzy oraz trener własnej drużyny |
+| Legacy fan | Wyłącznie administrator |
+
+Profil występujący jako dziecko w `parent_children` nie jest kontaktem.
+Samodzielny zawodnik musi mieć autoryzowane konto i nie może być profilem
+dziecka. `profiles.team_id` nie autoryzuje rodzica — źródłem relacji rodzica są
+wyłącznie `parent_children`.
+
+`get_or_create_direct_chat` ponownie wywołuje serwerową kontrolę `can_chat_with`
+i w jednej transakcji tworzy parę `chat_members`. RLS ponownie sprawdza aktualną
+relację przy odczycie i zapisie, więc stare członkostwo nie daje dostępu po
+usunięciu relacji.
+
+## Kontrola przed wydaniem
+
+1. Rodzic widzi trenerów tylko drużyn swoich dzieci i administratorów.
+2. Rodzic z legacy `profiles.team_id`, ale bez `parent_children`, nie widzi trenera tej drużyny.
+3. Trener widzi rodziców i samodzielnych zawodników tylko przypisanych drużyn.
+4. Profile dzieci nie pojawiają się w wyszukiwaniu kontaktów.
+5. Legacy fan widzi wyłącznie administratora.
+6. Odczyt jest zapisywany w bazie; ponowne uruchomienie aplikacji nie resetuje licznika.
+7. Otwarta rozmowa pobiera najnowsze 50 wiadomości, a przycisk pozwala dociągać starsze partie.
+8. Nowa wiadomość pojawia się przez Realtime, a otwarta rozmowa nie pokazuje własnego toasta.
