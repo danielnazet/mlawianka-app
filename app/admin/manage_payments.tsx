@@ -7,7 +7,7 @@ import {
 	View,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import {
 	Button,
@@ -59,6 +59,9 @@ function getTeamName(fee: PlayerMonthlyFee): string {
 export default function ManagePaymentsScreen() {
 	const { profile } = useAuth();
 	const insets = useSafeAreaInsets();
+	const { playerId } = useLocalSearchParams<{ playerId?: string | string[] }>();
+	const selectedPlayerId =
+		typeof playerId === "string" && playerId.length > 0 ? playerId : null;
 	const {
 		periodMonth,
 		setPeriodMonth,
@@ -77,11 +80,20 @@ export default function ManagePaymentsScreen() {
 
 	const filteredFees = useMemo(
 		() =>
-			statusFilter === "all"
-				? fees
-				: fees.filter((fee) => getPaymentStatus(fee) === statusFilter),
-		[fees, statusFilter],
+			fees.filter(
+				(fee) =>
+					(!selectedPlayerId || fee.player_id === selectedPlayerId) &&
+					(statusFilter === "all" ||
+						getPaymentStatus(fee) === statusFilter),
+			),
+		[fees, selectedPlayerId, statusFilter],
 	);
+	const selectedPlayerName = useMemo(() => {
+		const fee = fees.find((item) => item.player_id === selectedPlayerId);
+		return fee?.player
+			? `${fee.player.first_name} ${fee.player.last_name}`
+			: null;
+	}, [fees, selectedPlayerId]);
 	const totals = useMemo(
 		() => ({
 			expected: fees.reduce((sum, fee) => sum + fee.expected_cents, 0),
@@ -258,6 +270,26 @@ export default function ManagePaymentsScreen() {
 						style={styles.filters}
 					/>
 
+					{selectedPlayerId && (
+						<Card style={styles.playerFilterCard}>
+							<Card.Content style={styles.playerFilter}>
+								<View style={styles.playerFilterText}>
+									<Text style={styles.playerFilterTitle}>Filtr zawodnika</Text>
+									<Text style={styles.playerFilterName}>
+										{selectedPlayerName ?? "Wybrany zawodnik"}
+									</Text>
+								</View>
+								<Button
+									compact
+									mode="text"
+									onPress={() => router.replace("/admin/manage_payments")}
+								>
+									Pokaż wszystkich
+								</Button>
+							</Card.Content>
+						</Card>
+					)}
+
 					{filteredFees.length === 0 ? (
 						<Card style={styles.card}>
 							<Card.Content style={styles.empty}>
@@ -418,6 +450,29 @@ const styles = StyleSheet.create({
 	},
 	arrears: { color: COLORS.error },
 	filters: { marginBottom: 12 },
+	playerFilterCard: {
+		marginBottom: 12,
+		backgroundColor: "#eef6ff",
+		borderColor: "#bfdbfe",
+		borderWidth: 1,
+		borderRadius: 14,
+	},
+	playerFilter: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 8,
+	},
+	playerFilterText: { flex: 1 },
+	playerFilterTitle: {
+		color: COLORS.primaryDark,
+		fontFamily: FONTS.bold,
+		fontSize: 12,
+	},
+	playerFilterName: {
+		color: COLORS.textDark,
+		fontFamily: FONTS.medium,
+		fontSize: 14,
+	},
 	empty: { alignItems: "center", paddingVertical: 22, gap: 8 },
 	emptyText: {
 		fontFamily: FONTS.regular,
