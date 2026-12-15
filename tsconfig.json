@@ -14,5 +14,8 @@
     "**/*.tsx",
     "**/*.js",
     "**/*.jsx"
+  ],
+  "exclude": [
+    "supabase/functions/**/index.ts"
   ]
 }
