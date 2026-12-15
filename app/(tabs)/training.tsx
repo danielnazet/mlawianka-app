@@ -42,6 +42,10 @@ import {
 	parseTrainingDateForForm,
 	isValidDateKey,
 } from "../../lib/schedule";
+import {
+	logPushNotificationError,
+	sendExpoPushNotification,
+} from "../../lib/notifications";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CALENDAR_PADDING = 12;
@@ -569,6 +573,8 @@ export default function TrainingScreen() {
 				formTrainingDateKey,
 				formTrainingHour,
 			);
+			let pushTitle = "";
+			let pushBody = "";
 
 			if (editEventId !== null) {
 				if (eventType === "training") {
@@ -588,6 +594,8 @@ export default function TrainingScreen() {
 						})
 						.eq("id", editEventId);
 					if (error) throw error;
+					pushTitle = "Zaktualizowano trening";
+					pushBody = `${formTitle.trim()} - ${formTrainingDateKey} ${formTrainingHour}`;
 				} else {
 					if (!formOpponent || !formDate || !formLocation) {
 						throw new Error("Proszę wypełnić Przeciwnika, Datę meczu oraz Miejsce");
@@ -603,6 +611,8 @@ export default function TrainingScreen() {
 						})
 						.eq("id", editEventId);
 					if (error) throw error;
+					pushTitle = "Zaktualizowano mecz";
+					pushBody = `${formOpponent.trim()} - ${formDate}`;
 				}
 			} else {
 				if (eventType === "training") {
@@ -624,6 +634,8 @@ export default function TrainingScreen() {
 						},
 					]);
 					if (error) throw error;
+					pushTitle = "Dodano nowy trening";
+					pushBody = `${formTitle.trim()} - ${formTrainingDateKey} ${formTrainingHour}`;
 				} else {
 					if (!formOpponent || !formDate || !formLocation) {
 						throw new Error("Proszę wypełnić Przeciwnika, Datę meczu oraz Miejsce");
@@ -638,8 +650,26 @@ export default function TrainingScreen() {
 						},
 					]);
 					if (error) throw error;
+					pushTitle = "Dodano nowy mecz";
+					pushBody = `${formOpponent.trim()} - ${formDate}`;
 				}
 			}
+
+			void sendExpoPushNotification({
+				title: pushTitle,
+				body: pushBody,
+				data: {
+					screen: "/training",
+					type: eventType,
+				},
+				targetTeamIds: [selectedTeamIdNum],
+			}).catch((error) => {
+				logPushNotificationError(error);
+				Alert.alert(
+					"Wydarzenie zapisane",
+					"Nie udało się dostarczyć części lub wszystkich powiadomień push.",
+				);
+			});
 
 			if (eventType === "training") {
 				const savedDateKey = trainingDateTime

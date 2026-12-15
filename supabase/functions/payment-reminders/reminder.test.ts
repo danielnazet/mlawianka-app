@@ -56,12 +56,19 @@ describe("payment reminder helpers", () => {
 					id: "parent-1",
 					role: "parent",
 					push_token: "ExponentPushToken[token-parent-1]",
+					push_notifications_enabled: true,
 				},
-				{ id: "parent-2", role: "parent", push_token: null },
+				{
+					id: "parent-2",
+					role: "parent",
+					push_token: null,
+					push_notifications_enabled: true,
+				},
 				{
 					id: "coach",
 					role: "coach",
 					push_token: "ExpoPushToken[coach-token]",
+					push_notifications_enabled: true,
 				},
 			],
 		);
@@ -104,11 +111,13 @@ describe("payment reminder helpers", () => {
 					id: "parent-b",
 					role: "parent",
 					push_token: "ExpoPushToken[shared]",
+					push_notifications_enabled: true,
 				},
 				{
 					id: "parent-a",
 					role: "parent",
 					push_token: "ExpoPushToken[shared]",
+					push_notifications_enabled: true,
 				},
 			],
 		);
@@ -118,6 +127,31 @@ describe("payment reminder helpers", () => {
 		]);
 		expect(isExpoPushToken("not-an-expo-token")).toBe(false);
 		expect(isExpoPushToken("ExpoPushToken[valid_token-1]")).toBe(true);
+	});
+
+	it("does not send payment reminders when a parent disabled pushes", () => {
+		const recipients = aggregatePaymentRecipients(
+			[
+				{
+					player_id: "child-1",
+					period_month: "2026-12-01",
+					expected_cents: 10000,
+					paid_cents: 0,
+					due_date: "2026-12-10",
+				},
+			],
+			[{ parent_id: "parent-1", child_id: "child-1" }],
+			[
+				{
+					id: "parent-1",
+					role: "parent",
+					push_token: "ExpoPushToken[parent-disabled]",
+					push_notifications_enabled: false,
+				},
+			],
+		);
+
+		expect(recipients).toEqual([]);
 	});
 
 	it("builds neutral content without child identifiers", () => {

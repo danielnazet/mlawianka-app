@@ -1,3 +1,4 @@
+/* eslint-disable import/no-unresolved */
 import {
 	createClient,
 	type SupabaseClient,
@@ -203,9 +204,10 @@ async function loadRecipients(
 		);
 		const { data: profiles, error: profilesError } = await supabase
 			.from("profiles")
-			.select("id, role, push_token")
+			.select("id, role, push_token, push_notifications_enabled")
 			.in("id", parentBatch)
 			.eq("role", "parent")
+			.eq("push_notifications_enabled", true)
 			.not("push_token", "is", null);
 
 		if (profilesError) {

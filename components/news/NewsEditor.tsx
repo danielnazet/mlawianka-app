@@ -21,7 +21,10 @@ import { styles } from "../../css/news";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
 import { supabase } from "../../lib/supabase";
-import { sendExpoPushNotification } from "../../lib/notifications";
+import {
+	logPushNotificationError,
+	sendExpoPushNotification,
+} from "../../lib/notifications";
 import type { NewsItem, Team } from "../../types";
 
 const MAX_IMAGES = 3;
@@ -203,6 +206,12 @@ function NewsEditorDialog({
 					data: { screen: "/news", tab: "news" },
 					targetTeamIds: isPublic || audienceMode === "all" ? null : targetTeamIds,
 					isImportant,
+				}).catch((error) => {
+					logPushNotificationError(error);
+					Alert.alert(
+						"Aktualność zapisana",
+						"Nie udało się dostarczyć części lub wszystkich powiadomień push.",
+					);
 				});
 			}
 

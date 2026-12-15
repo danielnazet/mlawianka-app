@@ -3,91 +3,74 @@ import { supabase } from "./supabase";
 interface SendPushOptions {
 	title: string;
 	body: string;
-	data?: Record<string, any>;
+	data?: Record<string, unknown>;
 	targetTeamIds?: number[] | null;
 	isImportant?: boolean;
 }
 
-/**
- * Wysyła powiadomienie Push do urządzeń użytkowników za pośrednictwem oficjalnego Expo Push API.
- * Filtruje użytkowników po tokenach push zarejestrowanych w tabeli `profiles.push_token`.
- */
+export interface SendPushResult {
+	recipients: number;
+	sent: number;
+	failed: number;
+}
+
+export class PushNotificationError extends Error {
+	readonly result?: SendPushResult;
+
+	constructor(message: string, result?: SendPushResult) {
+		super(message);
+		this.name = "PushNotificationError";
+		this.result = result;
+	}
+}
+
 export async function sendExpoPushNotification({
 	title,
 	body,
 	data = {},
 	targetTeamIds,
 	isImportant = false,
-}: SendPushOptions): Promise<void> {
-	try {
-		// 1. Pobieramy profile posiadające zarejestrowany token push
-		const { data: profiles, error } = await supabase
-			.from("profiles")
-			.select("id, push_token, role, team_id")
-			.not("push_token", "is", null);
+}: SendPushOptions): Promise<SendPushResult> {
+	const { data: result, error } = await supabase.functions.invoke(
+		"send-notification",
+		{
+			body: {
+				title,
+				body,
+				data,
+				targetTeamIds: targetTeamIds ?? null,
+				isImportant,
+			},
+		},
+	);
 
-		if (error || !profiles || profiles.length === 0) {
-			console.log("[Push Notification] Brak profili z tokenem push lub błąd:", error);
-			return;
-		}
-
-		// 2. Filtrujemy tokeny odbiorców
-		const targetTokens: string[] = [];
-
-		profiles.forEach((p) => {
-			if (!p.push_token || typeof p.push_token !== "string") return;
-			// Token Expo zaczyna się od ExponentPushToken[...]
-			if (!p.push_token.startsWith("ExponentPushToken")) return;
-
-			if (!targetTeamIds || targetTeamIds.length === 0) {
-				// Komunikat ogólny (dla wszystkich)
-				targetTokens.push(p.push_token);
-			} else {
-				// Komunikat drużynowy: wysyłamy do członków wskazanych drużyn LUB sztabu (admin/trener)
-				const isStaff = p.role === "admin" || p.role === "coach";
-				const isTargetTeam = p.team_id && targetTeamIds.includes(p.team_id);
-				if (isStaff || isTargetTeam) {
-					targetTokens.push(p.push_token);
-				}
-			}
-		});
-
-		if (targetTokens.length === 0) {
-			console.log("[Push Notification] Brak pasujących tokenów dla podanych kryteriów.");
-			return;
-		}
-
-		// 3. Usuwamy duplikaty tokenów
-		const uniqueTokens = Array.from(new Set(targetTokens));
-
-		// 4. Budujemy wiadomości do Expo Push Service
-		const messages = uniqueTokens.map((token) => ({
-			to: token,
-			sound: "default",
-			title,
-			body,
-			data: { ...data, screen: data.screen || "/news" },
-			priority: isImportant ? "high" : "default",
-			channelId: "default",
-		}));
-
-		// 5. Wysyłamy w paczkach po 100 zgodnie ze specyfikacją Expo API
-		const CHUNK_SIZE = 100;
-		for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
-			const chunk = messages.slice(i, i + CHUNK_SIZE);
-			await fetch("https://exp.host/--/api/v2/push/send", {
-				method: "POST",
-				headers: {
-					Accept: "application/json",
-					"Accept-encoding": "gzip, deflate",
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify(chunk),
-			});
-		}
-
-		console.log(`[Push Notification] Wysłano powiadomienie do ${uniqueTokens.length} urządzeń.`);
-	} catch (err) {
-		console.warn("[Push Notification] Błąd podczas wysyłania powiadomienia:", err);
+	if (error) {
+		throw new PushNotificationError(
+			`Nie udało się wysłać powiadomienia push: ${error.message}`,
+		);
 	}
+
+	const typedResult = result as SendPushResult | null;
+	if (
+		!typedResult ||
+		!Number.isInteger(typedResult.recipients) ||
+		!Number.isInteger(typedResult.sent) ||
+		!Number.isInteger(typedResult.failed)
+	) {
+		throw new PushNotificationError(
+			"Funkcja powiadomień zwróciła nieprawidłowy wynik.",
+		);
+	}
+	if (typedResult.failed > 0) {
+		throw new PushNotificationError(
+			`Nie dostarczono ${typedResult.failed} z ${typedResult.recipients} powiadomień.`,
+			typedResult,
+		);
+	}
+
+	return typedResult;
+}
+
+export function logPushNotificationError(error: unknown): void {
+	console.error("[Push Notification] Błąd wysyłki:", error);
 }
