@@ -17,6 +17,7 @@ export interface ParentProfile {
 	id: string;
 	role: string;
 	push_token: string | null;
+	push_notifications_enabled: boolean;
 }
 
 export interface PaymentReminderRecipient {
@@ -100,7 +101,9 @@ export function aggregatePaymentRecipients(
 		profiles
 			.filter(
 				(profile) =>
-					profile.role === "parent" && isExpoPushToken(profile.push_token),
+					profile.role === "parent" &&
+					profile.push_notifications_enabled &&
+					isExpoPushToken(profile.push_token),
 			)
 			.map((profile) => [profile.id, profile]),
 	);

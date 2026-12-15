@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Platform, Animated, View, StyleSheet, Text, TouchableOpacity, AppState, AppStateStatus } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as Haptics from "expo-haptics";
+import { AndroidImportance } from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, usePathname } from "expo-router";
@@ -11,6 +11,11 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "./AuthContext";
 import { COLORS } from "../css/colors";
 import { FONTS } from "../css/fonts";
+import { isAudienceForTeams } from "../lib/notification-audience";
+import {
+	disablePushNotifications,
+	registerEnabledPushToken,
+} from "../lib/notification-preferences";
 
 try {
 	Notifications.setNotificationHandler({
@@ -57,7 +62,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	const [toastRoute, setToastRoute] = useState("");
 	const [toastVisible, setToastVisible] = useState(false);
 
-	const slideAnim = useRef(new Animated.Value(-120)).current;
+	const [slideAnim] = useState(() => new Animated.Value(-120));
 	const toastTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	const [appState, setAppState] = useState(AppState.currentState);
@@ -67,6 +72,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	const [unreadChatsMap, setUnreadChatsMap] = useState<Record<string, number>>({});
 	const [activeChatId, setActiveChatId] = useState<string | null>(null);
 	const [staffConversationId, setStaffConversationId] = useState<string | null>(null);
+	const [reachableTeamIds, setReachableTeamIds] = useState<number[]>([]);
 	const pathname = usePathname();
 
 	// Obliczanie sumy nieprzeczytanych czatów
@@ -79,11 +85,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 				if (val) {
 					try {
 						setUnreadChatsMap(JSON.parse(val));
-					} catch (e) {}
+					} catch {}
 				}
 			});
 		} else {
-			setUnreadChatsMap({});
+			queueMicrotask(() => setUnreadChatsMap({}));
 		}
 	}, [user]);
 
@@ -109,7 +115,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 					if (staffData) {
 						setStaffConversationId(staffData.id);
 					}
-				} catch (e) {}
+				} catch {}
 			}
 		};
 		void fetchStaffConv();
@@ -125,61 +131,115 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	// Zerowanie liczników ogłoszeń w zależności od aktywnego ekranu
 	useEffect(() => {
 		if (pathname === "/news") {
-			setUnreadAnnouncementsCount(0);
+			const timer = setTimeout(() => setUnreadAnnouncementsCount(0), 0);
+			return () => clearTimeout(timer);
 		}
+		return undefined;
 	}, [pathname]);
 
 	// Rejestracja powiadomień Push i tokenu w Supabase
 	useEffect(() => {
 		const registerPushNotifications = async () => {
-			if (Platform.OS === "web" || !user) return;
+			if (Platform.OS === "web" || !user || !profile) return;
 
 			try {
 				if (Platform.OS === "android") {
 					await Notifications.setNotificationChannelAsync("default", {
 						name: "Domyślne",
-						importance: Notifications.AndroidImportance.MAX,
+						importance: AndroidImportance.MAX,
 						vibrationPattern: [0, 250, 250, 250],
 						lightColor: "#1d4ed8",
 					});
 				}
 
-				const existingPermissions: any = await Notifications.getPermissionsAsync();
-				let isGranted = existingPermissions?.granted || existingPermissions?.status === "granted";
-				if (!isGranted) {
-					const requestRes: any = await Notifications.requestPermissionsAsync();
-					isGranted = requestRes?.granted || requestRes?.status === "granted";
-				}
-
-				if (!isGranted) {
-					console.log("Notification permission not granted");
+				if (profile.push_notifications_enabled === false) {
+					await disablePushNotifications();
 					return;
 				}
 
-
-
-				const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-				if (!projectId) {
-					console.warn("No EAS projectId found for push notifications");
-					return;
+				const registration = await registerEnabledPushToken();
+				if (registration === "registered") {
+					console.log("Registered Expo Push Token for user:", user.id);
+				} else if (registration === "permission-denied") {
+					console.warn(
+						"[Push Notification] System permission is unavailable; token cleared.",
+					);
 				}
-				const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
-				const token = tokenData.data;
-
-				// Zapisujemy token push w profilu użytkownika
-				await supabase
-					.from("profiles")
-					.update({ push_token: token })
-					.eq("id", user.id);
-
-				console.log("Registered Expo Push Token for user:", user.id);
 			} catch (err) {
-				console.warn("Failed to register push token:", err);
+				console.error("Failed to register push token:", err);
 			}
 		};
 
 		void registerPushNotifications();
-	}, [user]);
+	}, [profile, user]);
+
+	useEffect(() => {
+		const loadReachableTeams = async () => {
+			if (!user || !profile) {
+				setReachableTeamIds([]);
+				return;
+			}
+
+			try {
+				if (profile.role === "admin") {
+					setReachableTeamIds([]);
+					return;
+				}
+
+				const teamIds = new Set<number>();
+				if (
+					(profile.role === "player" || profile.role === "coach") &&
+					profile.team_id
+				) {
+					teamIds.add(profile.team_id);
+				}
+
+				if (profile.role === "coach") {
+					const { data, error } = await supabase
+						.from("teams")
+						.select("id")
+						.eq("coach_id", user.id);
+					if (error) throw error;
+					(data ?? []).forEach((team) => teamIds.add(team.id));
+				}
+
+				if (profile.role === "parent") {
+					const { data: relations, error: relationsError } =
+						await supabase
+							.from("parent_children")
+							.select("child_id")
+							.eq("parent_id", user.id);
+					if (relationsError) throw relationsError;
+					const childIds = [
+						...new Set(
+							(relations ?? []).map((relation) => relation.child_id),
+						),
+					];
+					if (childIds.length > 0) {
+						const { data: children, error: childrenError } =
+							await supabase
+								.from("profiles")
+								.select("team_id")
+								.in("id", childIds);
+						if (childrenError) throw childrenError;
+						(children ?? []).forEach((child) => {
+							if (child.team_id !== null) teamIds.add(child.team_id);
+						});
+					}
+				}
+
+				setReachableTeamIds([...teamIds]);
+			} catch (error) {
+				console.error(
+					"[Push Notification] Cannot load notification audiences:",
+					error,
+				);
+				setReachableTeamIds([]);
+			}
+		};
+
+		void loadReachableTeams();
+	}, [profile, user]);
 
 
 
@@ -200,8 +260,16 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 		return () => subscription.remove();
 	}, [appState]);
 
+	const hideLocalToast = useCallback(() => {
+		Animated.timing(slideAnim, {
+			toValue: -120,
+			duration: 200,
+			useNativeDriver: true,
+		}).start(() => setToastVisible(false));
+	}, [slideAnim]);
+
 	// Wyświetlanie ładnego in-app toastu w kolorystyce GKS Strzegowo
-	const showLocalToast = (title: string, body: string, icon: string, targetScreen: string) => {
+	const showLocalToast = useCallback((title: string, body: string, icon: string, targetScreen: string) => {
 		// Przerwij poprzednie odliczanie czasu zniknięcia
 		if (toastTimeout.current) clearTimeout(toastTimeout.current);
 
@@ -226,15 +294,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 		toastTimeout.current = setTimeout(() => {
 			hideLocalToast();
 		}, 4500);
-	};
-
-	const hideLocalToast = () => {
-		Animated.timing(slideAnim, {
-			toValue: -120,
-			duration: 200,
-			useNativeDriver: true,
-		}).start(() => setToastVisible(false));
-	};
+	}, [hideLocalToast, insets.top, slideAnim]);
 
 	const handleToastPress = () => {
 		hideLocalToast();
@@ -255,6 +315,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 			{ event: "INSERT", schema: "public", table: "news" },
 			(payload) => {
 				const newPost = payload.new as any;
+				if (
+					!isAudienceForTeams(
+						newPost,
+						reachableTeamIds,
+						profile?.role === "admin",
+					)
+				) {
+					return;
+				}
 				const title = newPost.is_important
 					? "🔥 Ważna Wiadomość!"
 					: "📢 GKS Strzegowo - Aktualności";
@@ -273,19 +342,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 			{ event: "INSERT", schema: "public", table: "announcements" },
 			(payload) => {
 				const newAnn = payload.new as any;
-				const userTeamId = profile?.team_id;
-				const isStaff = profile?.role === "admin" || profile?.role === "coach";
-
-				const targetIds: number[] = Array.isArray(newAnn.target_team_ids)
-					? newAnn.target_team_ids
-					: newAnn.team_id
-					? [newAnn.team_id]
-					: [];
-				const isGlobal = !newAnn.team_id && targetIds.length === 0;
-				const isTarget = userTeamId ? targetIds.includes(userTeamId) : false;
-
-				// Wyświetl jeśli ogłoszenie jest dla wszystkich, dla sztabu LUB dla grupy użytkownika
-				if (isGlobal || isStaff || isTarget) {
+				if (
+					isAudienceForTeams(
+						newAnn,
+						reachableTeamIds,
+						profile?.role === "admin",
+					)
+				) {
 					showLocalToast(
 						"📢 Nowy komunikat klubowy!",
 						newAnn.title,
@@ -304,11 +367,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 			"postgres_changes",
 			{ event: "*", schema: "public", table: "trainings" },
 			(payload) => {
-				const userTeamId = profile?.team_id;
-
 				const newTraining = payload.new as any;
-				// Wyzwalaj tylko dla treningów przypisanych do grupy użytkownika
-				if (newTraining && (newTraining.team_id === null || (userTeamId && newTraining.team_id === userTeamId))) {
+				if (
+					newTraining &&
+					isAudienceForTeams(
+						{ team_id: newTraining.team_id },
+						reachableTeamIds,
+						profile?.role === "admin",
+					)
+				) {
 					const training = newTraining;
 					if (payload.eventType === "INSERT") {
 						showLocalToast(
@@ -327,6 +394,35 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 					}
 				}
 			}
+		);
+
+		channel.on(
+			"postgres_changes",
+			{ event: "*", schema: "public", table: "matches" },
+			(payload) => {
+				const match = payload.new as any;
+				if (
+					!match ||
+					!isAudienceForTeams(
+						{ team_id: match.team_id },
+						reachableTeamIds,
+						profile?.role === "admin",
+					)
+				) {
+					return;
+				}
+
+				showLocalToast(
+					payload.eventType === "INSERT"
+						? "Dodano nowy mecz"
+						: "Zaktualizowano mecz",
+					`${match.opponent} - ${match.location}`,
+					payload.eventType === "INSERT"
+						? "calendar-plus"
+						: "calendar-edit",
+					"/training",
+				);
+			},
 		);
 
 		// 4. Uruchomienie nasłuchu czatu (Chat Messages)
@@ -372,7 +468,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 		return () => {
 			void supabase.removeChannel(channel);
 		};
-	}, [user, profile, pathname, activeChatId, staffConversationId]);
+	}, [
+		user,
+		profile,
+		pathname,
+		activeChatId,
+		staffConversationId,
+		reachableTeamIds,
+		showLocalToast,
+	]);
 
 	return (
 		<NotificationContext.Provider value={{ showLocalToast, unreadChatsCount, unreadAnnouncementsCount, unreadChatsMap, markChatAsRead, setActiveChatId }}>

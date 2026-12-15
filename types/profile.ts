@@ -12,6 +12,7 @@ export interface Profile {
 	child_age?: number | null;
 	created_at?: string;
 	avatar_url?: string | null;
+	push_notifications_enabled?: boolean;
 }
 
 export interface ProfileTeam {

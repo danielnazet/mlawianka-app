@@ -1,9 +1,9 @@
-import React, { useEffect } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { Button, Card, IconButton, Text, Title } from "react-native-paper";
+import { Button, Card, IconButton, Switch, Text, Title } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProfileAccountCard } from "../../components/profile/ProfileAccountCard";
@@ -15,17 +15,79 @@ import { useAuth } from "../../contexts/AuthContext";
 import { COLORS } from "../../css/colors";
 import { FONTS } from "../../css/fonts";
 import { useLogout } from "../../hooks/useLogout";
+import {
+	disablePushNotifications,
+	enablePushNotifications,
+	getPushPermissionState,
+	type PushPermissionState,
+} from "../../lib/notification-preferences";
 
 export default function ProfileSettingsScreen() {
-	const { user, profile } = useAuth();
+	const { user, profile, refreshProfile } = useAuth();
 	const { handleLogout, logoutLoading } = useLogout();
 	const insets = useSafeAreaInsets();
+	const [permissionState, setPermissionState] =
+		useState<PushPermissionState | null>(null);
+	const [pushSaving, setPushSaving] = useState(false);
 
 	useEffect(() => {
 		if (!user) {
 			router.replace("/auth/login");
 		}
 	}, [user]);
+
+	useEffect(() => {
+		void getPushPermissionState()
+			.then(setPermissionState)
+			.catch((error) => {
+				console.error("[Push Settings] Cannot read system permission:", error);
+				setPermissionState("denied");
+			});
+	}, []);
+
+	const handlePushToggle = async (enabled: boolean) => {
+		if (pushSaving) return;
+		setPushSaving(true);
+		try {
+			if (!enabled) {
+				await disablePushNotifications();
+			} else {
+				const result = await enablePushNotifications();
+				setPermissionState(
+					result === "enabled"
+						? "granted"
+						: result === "permission-denied"
+							? "denied"
+							: "unavailable",
+				);
+				if (result === "permission-denied") {
+					Alert.alert(
+						"Brak zgody systemowej",
+						"Powiadomienia systemowe są wyłączone w ustawieniach telefonu. Włącz je tam, a następnie ponownie włącz powiadomienia w aplikacji.",
+					);
+					return;
+				}
+				if (result === "unavailable") {
+					Alert.alert(
+						"Powiadomienia push niedostępne",
+						"Powiadomienia push w tej wersji są dostępne w aplikacji mobilnej.",
+					);
+					return;
+				}
+			}
+			await refreshProfile();
+		} catch (error) {
+			console.error("[Push Settings] Cannot update preference:", error);
+			Alert.alert(
+				"Nie zapisano ustawienia",
+				error instanceof Error
+					? error.message
+					: "Spróbuj ponownie później.",
+			);
+		} finally {
+			setPushSaving(false);
+		}
+	};
 
 	return (
 		<View style={styles.screen}>
@@ -69,12 +131,39 @@ export default function ProfileSettingsScreen() {
 						</View>
 						<Text style={styles.bodyText}>
 							Aplikacja korzysta z powiadomień o aktualnościach, meczach i
-							wiadomościach. O zgodzie na ich wyświetlanie decydujesz w
-							ustawieniach swojego telefonu.
+							wiadomościach. Możesz zatrzymać ich wysyłkę bez zmiany
+							pozostałych ustawień konta.
 						</Text>
-						<Text style={styles.readOnlyText}>
-							Na tym ekranie nie zmieniamy uprawnień systemowych.
-						</Text>
+						<View style={styles.preferenceRow}>
+							<View style={styles.preferenceText}>
+								<Text style={styles.preferenceTitle}>
+									Powiadomienia push
+								</Text>
+								<Text style={styles.preferenceDescription}>
+									{profile?.push_notifications_enabled
+										? "Włączone dla tego konta"
+										: "Wyłączone dla tego konta"}
+								</Text>
+							</View>
+							<Switch
+								accessibilityLabel="Powiadomienia push"
+								value={profile?.push_notifications_enabled ?? true}
+								disabled={pushSaving || !profile}
+								onValueChange={handlePushToggle}
+							/>
+						</View>
+						{permissionState === "denied" && (
+							<Text style={styles.permissionWarning}>
+								Powiadomienia systemowe są wyłączone w ustawieniach telefonu.
+								Preferencja aplikacji zostanie aktywowana dopiero po udzieleniu
+								zgody.
+							</Text>
+						)}
+						{permissionState === "unavailable" && (
+							<Text style={styles.readOnlyText}>
+								Powiadomienia push w przeglądarce nie są obsługiwane.
+							</Text>
+						)}
 					</Card.Content>
 				</Card>
 
@@ -172,6 +261,37 @@ const styles = StyleSheet.create({
 	readOnlyText: {
 		marginTop: 7,
 		color: COLORS.textLight,
+		fontFamily: FONTS.medium,
+		fontSize: 11,
+		lineHeight: 16,
+	},
+	preferenceRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginTop: 15,
+		paddingTop: 14,
+		borderTopWidth: 1,
+		borderTopColor: COLORS.border,
+	},
+	preferenceText: {
+		flex: 1,
+		paddingRight: 14,
+	},
+	preferenceTitle: {
+		color: COLORS.textDark,
+		fontFamily: FONTS.bold,
+		fontSize: 14,
+	},
+	preferenceDescription: {
+		marginTop: 2,
+		color: COLORS.textLight,
+		fontFamily: FONTS.regular,
+		fontSize: 12,
+	},
+	permissionWarning: {
+		marginTop: 10,
+		color: COLORS.error,
 		fontFamily: FONTS.medium,
 		fontSize: 11,
 		lineHeight: 16,

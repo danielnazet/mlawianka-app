@@ -23,7 +23,10 @@ import {
 	SponsorsFullModal,
 	selectFeaturedSponsor,
 } from "../../components/SponsorsSection";
-import { sendExpoPushNotification } from "../../lib/notifications";
+import {
+	logPushNotificationError,
+	sendExpoPushNotification,
+} from "../../lib/notifications";
 import NewsEditor from "../../components/news/NewsEditor";
 
 const extractFirstImageUrl = (item: NewsItem): string | null => {
@@ -326,6 +329,12 @@ export default function NewsScreen() {
 				data: { screen: "/news", tab: "announcements" },
 				targetTeamIds: targetIds.length > 0 ? targetIds : null,
 				isImportant: true,
+			}).catch((error) => {
+				logPushNotificationError(error);
+				Alert.alert(
+					"Komunikat zapisany",
+					"Nie udało się dostarczyć części lub wszystkich powiadomień push.",
+				);
 			});
 
 			setAnnouncementTitle("");

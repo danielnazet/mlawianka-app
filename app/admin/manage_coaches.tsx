@@ -60,7 +60,7 @@ export default function ManageCoachesScreen() {
 			// Pobierz profilów z rolą 'coach'
 			const { data: coachesData, error: coachesError } = await supabase
 				.from("profiles")
-				.select("*")
+				.select("id, first_name, last_name, email, role, team_id, avatar_url, created_at, push_notifications_enabled")
 				.eq("role", "coach")
 				.order("last_name", { ascending: true });
 
