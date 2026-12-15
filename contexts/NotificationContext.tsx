@@ -3,7 +3,6 @@ import { Platform, Animated, View, StyleSheet, Text, TouchableOpacity, AppState,
 import * as Notifications from "expo-notifications";
 import * as Haptics from "expo-haptics";
 import { AndroidImportance } from "expo-notifications";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, usePathname } from "expo-router";
@@ -36,8 +35,8 @@ interface NotificationContextProps {
 	showLocalToast: (title: string, body: string, icon: string, targetScreen: string) => void;
 	unreadChatsCount: number;
 	unreadAnnouncementsCount: number;
-	unreadChatsMap: Record<string, number>;
-	markChatAsRead: (chatKey: string) => void;
+	refreshUnreadChats: () => Promise<void>;
+	markChatAsRead: (conversationId: string) => Promise<void>;
 	setActiveChatId: (chatId: string | null) => void;
 }
 
@@ -69,64 +68,62 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
 	// Liczniki nieprzeczytanych powiadomień wewnątrz aplikacji
 	const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState(0);
-	const [unreadChatsMap, setUnreadChatsMap] = useState<Record<string, number>>({});
+	const [unreadChatsCount, setUnreadChatsCount] = useState(0);
+	const [chatConversationIds, setChatConversationIds] = useState<string[]>([]);
 	const [activeChatId, setActiveChatId] = useState<string | null>(null);
-	const [staffConversationId, setStaffConversationId] = useState<string | null>(null);
 	const [reachableTeamIds, setReachableTeamIds] = useState<number[]>([]);
 	const pathname = usePathname();
 
-	// Obliczanie sumy nieprzeczytanych czatów
-	const unreadChatsCount = Object.values(unreadChatsMap).reduce((a, b) => a + b, 0);
+	const refreshUnreadChats = useCallback(async () => {
+		if (!user) {
+			setUnreadChatsCount(0);
+			setChatConversationIds([]);
+			return;
+		}
 
-	// Odczyt liczników z pamięci lokalnej
-	useEffect(() => {
-		if (user) {
-			AsyncStorage.getItem(`unread_chats_map_${user.id}`).then((val) => {
-				if (val) {
-					try {
-						setUnreadChatsMap(JSON.parse(val));
-					} catch {}
-				}
-			});
-		} else {
-			queueMicrotask(() => setUnreadChatsMap({}));
+		const { data, error } = await supabase.rpc("list_chat_inbox");
+		if (error) {
+			console.error("Cannot refresh chat unread count:", error);
+			return;
+		}
+
+		const inbox = (data ?? []) as {
+			conversation_id: string | null;
+			unread_count: number;
+		}[];
+		const nextUnreadCount = inbox.reduce(
+			(total, item) => total + (item.unread_count ?? 0),
+			0,
+		);
+		setUnreadChatsCount(nextUnreadCount);
+		setChatConversationIds(
+			[...new Set(
+				inbox
+					.map((item) => item.conversation_id)
+					.filter((id): id is string => Boolean(id)),
+			)],
+		);
+
+		if (Platform.OS !== "web") {
+			await Notifications.setBadgeCountAsync(nextUnreadCount);
 		}
 	}, [user]);
 
-	// Zapis liczników do pamięci lokalnej
-	useEffect(() => {
-		if (user) {
-			void AsyncStorage.setItem(`unread_chats_map_${user.id}`, JSON.stringify(unreadChatsMap));
+	const markChatAsRead = useCallback(async (conversationId: string) => {
+		const { error } = await supabase.rpc("mark_chat_read", {
+			p_conversation_id: conversationId,
+		});
+		if (error) {
+			console.error("Cannot mark chat as read:", error);
+			throw error;
 		}
-	}, [unreadChatsMap, user]);
+		await refreshUnreadChats();
+	}, [refreshUnreadChats]);
 
-	// Inicjalne pobieranie ID pokoju sztabu
 	useEffect(() => {
-		const fetchStaffConv = async () => {
-			if (!user || !profile) return;
-			if (profile.role === "admin" || profile.role === "coach") {
-				try {
-					const { data: staffData } = await supabase
-						.from("chat_conversations")
-						.select("id")
-						.eq("conversation_key", "staff:gks-strzegowo")
-						.single();
-
-					if (staffData) {
-						setStaffConversationId(staffData.id);
-					}
-				} catch {}
-			}
-		};
-		void fetchStaffConv();
-	}, [user, profile]);
-
-	const markChatAsRead = (chatKey: string) => {
-		setUnreadChatsMap((prev) => ({
-			...prev,
-			[chatKey]: 0,
-		}));
-	};
+		const timer = setTimeout(() => void refreshUnreadChats(), 0);
+		return () => clearTimeout(timer);
+	}, [refreshUnreadChats]);
 
 	// Zerowanie liczników ogłoszeń w zależności od aktywnego ekranu
 	useEffect(() => {
@@ -248,17 +245,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	useEffect(() => {
 		const handleAppStateChange = async (nextAppState: AppStateStatus) => {
 			if (appState?.match(/inactive|background/) && nextAppState === "active") {
-				// Wyczyszczenie odznaki przy powrocie do aplikacji
-				if (Platform.OS !== "web") {
-					await Notifications.setBadgeCountAsync(0);
-				}
+				await refreshUnreadChats();
 			}
 			setAppState(nextAppState);
 		};
 
 		const subscription = AppState.addEventListener("change", handleAppStateChange);
 		return () => subscription.remove();
-	}, [appState]);
+	}, [appState, refreshUnreadChats]);
 
 	const hideLocalToast = useCallback(() => {
 		Animated.timing(slideAnim, {
@@ -425,43 +419,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 			},
 		);
 
-		// 4. Uruchomienie nasłuchu czatu (Chat Messages)
-		channel.on(
-			"postgres_changes",
-			{ event: "INSERT", schema: "public", table: "chat_messages" },
-			(payload) => {
-				const message = payload.new as any;
-
-				// Ignorujemy wiadomości wysłane przez nas samych
-				if (message.sender_id === user.id) return;
-
-				// Sprawdzamy czy ten czat jest aktualnie otwarty w aplikacji
-				if (activeChatId !== message.conversation_id) {
-					setUnreadChatsMap((prev) => {
-						const key = message.conversation_id === staffConversationId ? "staff" : message.sender_id;
-						return {
-							...prev,
-							[key]: (prev[key] || 0) + 1,
-						};
-					});
-				}
-
-				showLocalToast(
-					`Nowa wiadomość od: ${message.sender_name || "Czat"}`,
-					message.content,
-					"message-text-outline",
-					"/chat"
-				);
-
-				// Zwiększenie badge na ikonie gdy aplikacja jest w tle
-				if (Platform.OS !== "web" && AppState.currentState !== "active") {
-					void Notifications.getBadgeCountAsync().then((count) => {
-						void Notifications.setBadgeCountAsync(count + 1);
-					});
-				}
-			}
-		);
-
 		// Aktywacja subskrypcji realtime
 		channel.subscribe();
 
@@ -472,14 +429,68 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 		user,
 		profile,
 		pathname,
-		activeChatId,
-		staffConversationId,
 		reachableTeamIds,
 		showLocalToast,
 	]);
 
+	useEffect(() => {
+		if (!user) return;
+
+		const channel = supabase.channel(`chat-notifications:${user.id}`);
+		chatConversationIds.forEach((conversationId) => {
+			channel.on(
+				"postgres_changes",
+				{
+					event: "INSERT",
+					schema: "public",
+					table: "chat_messages",
+					filter: `conversation_id=eq.${conversationId}`,
+				},
+				(payload) => {
+					const message = payload.new as {
+						conversation_id: string;
+						sender_id: string;
+						sender_name: string | null;
+						content: string;
+					};
+					if (message.sender_id === user.id) {
+						void refreshUnreadChats();
+						return;
+					}
+
+					if (activeChatId === message.conversation_id) {
+						void markChatAsRead(message.conversation_id).catch((error) => {
+							console.error("Cannot refresh active chat read state:", error);
+						});
+						return;
+					}
+
+					void refreshUnreadChats();
+					showLocalToast(
+						`Nowa wiadomość od: ${message.sender_name || "Czat"}`,
+						message.content,
+						"message-text-outline",
+						"/chat",
+					);
+				},
+			);
+		});
+
+		channel.subscribe();
+		return () => {
+			void supabase.removeChannel(channel);
+		};
+	}, [
+		activeChatId,
+		chatConversationIds,
+		markChatAsRead,
+		refreshUnreadChats,
+		showLocalToast,
+		user,
+	]);
+
 	return (
-		<NotificationContext.Provider value={{ showLocalToast, unreadChatsCount, unreadAnnouncementsCount, unreadChatsMap, markChatAsRead, setActiveChatId }}>
+		<NotificationContext.Provider value={{ showLocalToast, unreadChatsCount, unreadAnnouncementsCount, refreshUnreadChats, markChatAsRead, setActiveChatId }}>
 			{children}
 
 			{/* Graficzny baner powiadomień w pierwszym planie */}
