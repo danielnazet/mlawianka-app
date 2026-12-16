@@ -1,50 +1,104 @@
-# Welcome to your Expo app 👋
+# GKS Strzegowo — aplikacja klubowa
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Mobilna aplikacja GKS Strzegowo oparta na Expo i Supabase. Łączy publiczną
+część informacyjną z funkcjami dla rodziców, zawodników, trenerów i
+administratorów. Aktualizacje produktu i stan planowanych prac są prowadzone
+w [ROADMAP.md](./ROADMAP.md); konfigurację, wdrożenie i obsługę funkcji
+serwerowych opisuje [DEPLOYMENT.md](./DEPLOYMENT.md), a materiał handlowy
+znajduje się w [BUSINESS.md](./BUSINESS.md).
 
-## Get started
+## Stos technologiczny
 
-1. Install dependencies
+- Expo SDK 58 i Expo Router
+- React 19, React Native 0.88 i TypeScript 6
+- Supabase: PostgreSQL, Auth, Storage, Realtime, Edge Functions, RLS i Vault
+- Jest oraz ESLint
+- Node.js 26 (`package.json`)
+
+## Aktualne funkcje
+
+- publiczne aktualności klubu i prezentacja sponsorów;
+- rejestracja publiczna przeznaczona dla rodzica, atomowe utworzenie relacji
+  rodzic–dziecko i zarządzanie profilem dziecka;
+- role administratora, trenera, rodzica, zawodnika oraz historyczna rola kibica;
+- drużyny, filtrowanie grup i terminarz treningów/meczów oparty na `starts_at`;
+- uprawnienia trenerów i administratorów do zarządzania wydarzeniami;
+- profile użytkowników, awatary i administracyjne zarządzanie klubem;
+- czat bezpośredni i wspólny czat sztabu, Realtime, serwerowy licznik
+  nieprzeczytanych wiadomości i trwałe oznaczanie odczytu;
+- powiadomienia push kierowane globalnie lub do grup, z preferencjami
+  użytkownika;
+- ręczny rejestr składek oraz miesięczne naliczenia i zapłaty;
+- automatyczne przypomnienia o zaległych składkach wysyłane 10. dnia miesiąca;
+- publiczne i administracyjne zarządzanie sponsorami;
+- panel administratora do zarządzania trenerami, zespołami oraz relacjami
+  rodzic–dziecko.
+
+Planowanych i niezaimplementowanych modułów nie należy przedstawiać jako
+gotowych. Ich aktualna lista znajduje się w [ROADMAP.md](./ROADMAP.md).
+
+## Struktura repozytorium
+
+```text
+app/                     trasy i ekrany Expo Router
+components/              współdzielone komponenty interfejsu
+contexts/                stan autoryzacji i powiadomień
+lib/                     klient Supabase i logika klienta
+types/                   typy domenowe
+supabase/migrations/     migracje bazy i polityki RLS
+supabase/functions/      Edge Functions
+```
+
+## Konfiguracja lokalna
+
+1. Zainstaluj Node.js 26 i zależności:
 
    ```bash
    npm install
    ```
 
-2. Start the app
+2. Utwórz lokalny `.env` z nazwami zmiennych aplikacji Expo:
 
-   ```bash
-    npx expo start
+   ```dotenv
+   EXPO_PUBLIC_SUPABASE_URL=
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=
    ```
 
-In the output, you'll find options to open the app in a
+   W repozytorium i dokumentacji nie zapisuj service-role key, tokenów Expo,
+   sekretu crona ani innych danych poufnych. Zmienne `EXPO_PUBLIC_*` trafiają do
+   aplikacji klienta i mogą być odczytane z jej paczki.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+3. Uruchom aplikację:
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+   ```bash
+   npm start
+   ```
 
-## Get a fresh project
+Szczegóły połączenia projektu Supabase, migracji, Vault i Edge Functions są
+w [DEPLOYMENT.md](./DEPLOYMENT.md).
 
-When you're ready, run:
+## Kontrola jakości
 
 ```bash
-npm run reset-project
+npx tsc --noEmit
+npm run lint
+npm test -- --runInBand --watchAll=false
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+`npm test` używa Jest. Wynik typechecku i lint należy określać na podstawie
+faktycznie uruchomionych poleceń, nie historycznych notatek.
 
-## Learn more
+## Urządzenia i push
 
-To learn more about developing your project with Expo, look at the following resources:
+Expo Go nie zapewnia pełnego wsparcia dla aktualnej ścieżki powiadomień push na
+urządzeniach mobilnych. Weryfikację powiadomień należy wykonywać w development
+buildzie lub odpowiadającym mu buildzie EAS, także na iOS. Uprawnienia systemowe,
+konfiguracja urządzenia i token Expo muszą być poprawne przed uznaniem push za
+działający.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Źródła techniczne
 
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [Migracje Supabase](./supabase/migrations/)
+- [Edge Function `send-notification`](./supabase/functions/send-notification/)
+- [Edge Function `payment-reminders`](./supabase/functions/payment-reminders/)
+- [Konfiguracja EAS](./eas.json)
