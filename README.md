@@ -17,7 +17,7 @@ znajduje się w [BUSINESS.md](./BUSINESS.md).
 
 ## Aktualne funkcje
 
-- publiczne aktualności klubu i prezentacja sponsorów;
+- publiczne aktualności klubu i informacja „O akademii”;
 - rejestracja publiczna przeznaczona dla rodzica, atomowe utworzenie relacji
   rodzic–dziecko i zarządzanie profilem dziecka;
 - role administratora, trenera, rodzica, zawodnika oraz historyczna rola kibica;
@@ -30,7 +30,7 @@ znajduje się w [BUSINESS.md](./BUSINESS.md).
   użytkownika;
 - ręczny rejestr składek oraz miesięczne naliczenia i zapłaty;
 - automatyczne przypomnienia o zaległych składkach wysyłane 10. dnia miesiąca;
-- publiczne i administracyjne zarządzanie sponsorami;
+- prezentacja sponsorów oraz ich administracyjne zarządzanie;
 - panel administratora do zarządzania trenerami, zespołami oraz relacjami
   rodzic–dziecko.
 
