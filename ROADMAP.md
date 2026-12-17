@@ -24,6 +24,7 @@ repozytorium istnieje starszy projekt lub opis funkcji.
 
 | Obszar | Status | Kryterium przejścia do „zrealizowane” |
 | --- | --- | --- |
+| Ogloszenia i newsy | Plan | Ogloszenia nie potrzebne - wszystko w news wiec zakladka Ogloszenia do usuniecia. Co zrobic z Tabela? Moze tam zrobic poprostu wyniki lub tabele jak sa dostepne na PZPN |
 | Treningi cykliczne | Plan | Pełny generator serii, edycja wyjątków, zasady kolizji i testy. |
 | Frekwencja / obecności | Plan | Zapis obecności, uprawnienia, historia i raport dla trenera. |
 | Płatności online / BLIK | Plan — płatny dodatek | Integracja operatora, webhooki, uzgadnianie płatności, historia i obsługa błędów. |
